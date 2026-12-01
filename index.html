@@ -3,15 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CamTech Book Club - Member RSVP</title>
+    <title>CamTech Book Club - Student Reading RSVP</title>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         :root {
             --camtech-navy: #183B70;
-            --camtech-navy-hover: #234E8C;
-            --camtech-light-blue: #EBF2FA;
             --camtech-accent-blue: #C0D6F0;
+            --track-primary: #183B70;
+            --track-primary-hover: #234E8C;
+            --track-light: #EBF2FA;
+            --track-accent: #C0D6F0;
             --bg-sand: #F5F1EA;
             --card-bg: #FFFFFF;
             --text-dark: #2C3E50;
@@ -44,12 +46,12 @@
         .brand-header {
             background: var(--camtech-navy);
             color: #FFFFFF;
-            padding: 16px;
+            padding: 18px 16px;
             text-align: center;
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
         }
 
         .header-logo {
@@ -74,6 +76,20 @@
             font-size: 20px;
             font-weight: 700;
             color: #FFFFFF;
+        }
+
+        .section-pill {
+            display: inline-block;
+            margin-top: 2px;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            background: rgba(255, 255, 255, 0.16);
+            color: #FFFFFF;
+            border: 1px solid rgba(255, 255, 255, 0.28);
         }
 
         .form-content {
@@ -110,13 +126,13 @@
         }
 
         .form-input:focus, .form-select:focus {
-            border-color: var(--camtech-navy);
+            border-color: var(--track-primary);
             background: #FFFFFF;
         }
 
         .session-info-card {
-            background: var(--camtech-light-blue);
-            border: 1px solid var(--camtech-accent-blue);
+            background: var(--track-light);
+            border: 1px solid var(--track-accent);
             border-radius: 12px;
             padding: 14px;
         }
@@ -125,7 +141,7 @@
             font-family: 'Playfair Display', serif;
             font-size: 16px;
             font-weight: 700;
-            color: var(--camtech-navy);
+            color: var(--track-primary);
             margin-bottom: 2px;
         }
 
@@ -137,7 +153,7 @@
 
         .session-meta-row {
             font-size: 12px;
-            color: var(--camtech-navy);
+            color: var(--track-primary);
             display: flex;
             align-items: center;
             gap: 6px;
@@ -168,13 +184,13 @@
         }
 
         .btn-vote:active { transform: scale(0.98); }
-        .btn-vote:disabled { opacity: 0.6; cursor: not-allowed; }
-        .btn-attend { background: var(--camtech-navy); color: #FFFFFF; }
-        .btn-attend:hover { background: var(--camtech-navy-hover); }
+        .btn-vote:disabled { opacity: 0.55; cursor: not-allowed; }
+        .btn-attend { background: var(--track-primary); color: #FFFFFF; }
+        .btn-attend:hover:not(:disabled) { background: var(--track-primary-hover); }
         .btn-cant { background: #FFEBEE; color: #C62828; border: 1px solid #FFCDD2; }
-        .btn-cant:hover { background: #FFCDD2; }
+        .btn-cant:hover:not(:disabled) { background: #FFCDD2; }
         .btn-unsure { background: #FFFDE7; color: #F57F17; border: 1px solid #FFF59D; }
-        .btn-unsure:hover { background: #FFF59D; }
+        .btn-unsure:hover:not(:disabled) { background: #FFF59D; }
 
         .conditional-box {
             display: none;
@@ -206,12 +222,13 @@
         <div class="brand-header">
             <img src="camtech_logo.png" alt="CamTech Logo" class="header-logo" onerror="this.style.display='none'">
             <div class="brand-title">CamTech Library Book Club</div>
-            <div class="page-heading">Weekly Reading &amp; Discussion</div>
+            <div class="page-heading">Student Reading &amp; Discussion</div>
+            <div class="section-pill">🎓 Student Section</div>
         </div>
 
         <div class="form-content">
             <div class="form-group">
-                <label class="form-label" for="userName">Your Full Name</label>
+                <label class="form-label" for="userName">Student Full Name</label>
                 <input type="text" id="userName" class="form-input" placeholder="e.g. Sokha Chan" required>
             </div>
 
@@ -223,13 +240,13 @@
             <div class="session-info-card">
                 <div class="session-book-title" id="bookTitle">Loading book details...</div>
                 <div class="session-book-author" id="bookAuthor">...</div>
+                <div class="session-meta-row" id="sessionDateRow" style="display:none;">📆 <span id="sessionDate">Date TBD</span></div>
                 <div class="session-meta-row">🕒 <span id="sessionTime">3:30 PM - 5:00 PM</span></div>
                 <div class="session-meta-row">📍 <span id="sessionLocation">CamTech University, lobby</span></div>
             </div>
 
             <label class="form-label">Will you join us?</label>
 
-            <!-- ONE CLICK = DONE for Attend / Not Sure. Only Can't Attend needs a reason. -->
             <div class="vote-options">
                 <button type="button" class="btn-vote btn-attend" onclick="submitResponse('I\'ll Attend')">
                     ✅ I'll Attend
@@ -272,11 +289,99 @@
     </div>
 
     <script>
-        // Same Apps Script deployment URL used by admin.html — this is what
-        // keeps the poll, the web app, and the admin dashboard all in sync.
         const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyiiHQS1n7EkTep6OXYWA2aPEZBsb2pAuxty8El4RmzZPkt2sbNkASw4H3Buep6BjQL/exec";
+        const TRACK = "student";
         let sessionDetailsMap = {};
         let activeSessionName = "";
+
+        const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+        function formatIsoDate(isoStr) {
+            if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr.trim())) return "";
+            const [y, m, d] = isoStr.trim().split("-").map(Number);
+            const dt = new Date(y, m - 1, d);
+            if (isNaN(dt.getTime())) return "";
+            return `${DAY_NAMES[dt.getDay()]}, ${d} ${MONTH_NAMES[m - 1]} ${y}`;
+        }
+
+        function parseFormattedDateToIso(str) {
+            if (!str) return "";
+            const isoMatch = str.match(/(\d{4}-\d{2}-\d{2})/);
+            if (isoMatch) return isoMatch[1];
+
+            const textMatch = str.match(/(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+            if (textMatch) {
+                const day = String(parseInt(textMatch[1], 10)).padStart(2, "0");
+                const monthIdx = MONTH_NAMES.findIndex(m => m.toLowerCase() === textMatch[2].toLowerCase());
+                const year = textMatch[3];
+                if (monthIdx >= 0) {
+                    return `${year}-${String(monthIdx + 1).padStart(2, "0")}-${day}`;
+                }
+            }
+            return "";
+        }
+
+        function extractDateAndTime(details) {
+            if (!details || typeof details !== "object") {
+                return { isoDate: "", displayDate: "", pureTime: "3:30 PM - 5:00 PM" };
+            }
+            const rawTime = (details.time || "").trim();
+            let isoDate = (details.date || "").trim();
+            let displayDate = (details.formattedDate || "").trim();
+            let pureTime = rawTime || "3:30 PM - 5:00 PM";
+
+            if (rawTime.includes("•")) {
+                const parts = rawTime.split("•").map(s => s.trim());
+                if (!displayDate) displayDate = parts[0];
+                pureTime = parts.slice(1).join(" • ") || "3:30 PM - 5:00 PM";
+            } else if (/\s+at\s+/i.test(rawTime)) {
+                const idx = rawTime.search(/\s+at\s+/i);
+                const left = rawTime.slice(0, idx).trim();
+                const right = rawTime.slice(idx).replace(/^\s*at\s+/i, "").trim();
+                if (parseFormattedDateToIso(left)) {
+                    if (!displayDate) displayDate = left;
+                    pureTime = right || "3:30 PM - 5:00 PM";
+                }
+            }
+
+            if (!isoDate && displayDate) {
+                isoDate = parseFormattedDateToIso(displayDate);
+            }
+            if (!isoDate && rawTime) {
+                isoDate = parseFormattedDateToIso(rawTime);
+            }
+            if (!displayDate && isoDate) {
+                displayDate = formatIsoDate(isoDate);
+            }
+
+            return { isoDate, displayDate, pureTime };
+        }
+
+        const TRACK_REGEX = /^Student\s*-\s*Session\s+\d+$/i;
+        function isTrackSession(sessionKey) {
+            return Boolean(sessionKey && TRACK_REGEX.test(sessionKey.trim()));
+        }
+
+        function hasValidDetails(details) {
+            if (!details || typeof details !== 'object') return false;
+            const title = (details.title || '').trim();
+            if (!title) return false;
+            const lower = title.toLowerCase();
+            if (lower === 'no title set' || lower === 'untitled book' || lower === 'tbd' || lower === 'none') {
+                return false;
+            }
+            return true;
+        }
+
+        function getSessionNumber(sessionKey) {
+            const match = (sessionKey || "").match(/Session\s+(\d+)/i);
+            return match ? parseInt(match[1], 10) : 0;
+        }
+
+        function formatSessionDisplay(sessionKey) {
+            return (sessionKey || "").replace(/^(?:Staff|Student)\s*-\s*/i, "").trim();
+        }
 
         window.addEventListener('DOMContentLoaded', () => {
             if (window.Telegram && window.Telegram.WebApp) {
@@ -293,26 +398,50 @@
         });
 
         async function fetchSessionMetadata() {
+            const select = document.getElementById('sessionSelect');
             try {
                 const res = await fetch(`${SCRIPT_URL}?action=getDetails`);
                 const data = await res.json();
 
-                sessionDetailsMap = data.details || {};
-                // The dropdown ALWAYS defaults to whatever the backend says is
-                // currently active — this is the auto-rollover from Session 11 to 12.
-                activeSessionName = data.activeSession || Object.keys(sessionDetailsMap)[0] || "Session 11";
+                const rawDetails = data.details || {};
+                sessionDetailsMap = {};
+                Object.keys(rawDetails).forEach(k => {
+                    if (isTrackSession(k) && hasValidDetails(rawDetails[k])) {
+                        sessionDetailsMap[k] = rawDetails[k];
+                    }
+                });
 
-                const select = document.getElementById('sessionSelect');
+                const sortedSessions = Object.keys(sessionDetailsMap).sort((a, b) => getSessionNumber(b) - getSessionNumber(a));
+
                 select.innerHTML = '';
+                if (sortedSessions.length === 0) {
+                    const opt = document.createElement('option');
+                    opt.value = "";
+                    opt.innerText = "No Student Reading sessions created yet";
+                    select.appendChild(opt);
+                    select.disabled = true;
+                    setVoteButtonsDisabled(true);
 
-                const availableSessions = new Set(Object.keys(sessionDetailsMap));
-                availableSessions.add(activeSessionName);
-                if (data.nextSession) availableSessions.add(data.nextSession);
+                    document.getElementById('bookTitle').innerText = "No Active Session Yet";
+                    document.getElementById('bookAuthor').innerText = "Please check back once the admin creates Session 1.";
+                    document.getElementById('sessionDateRow').style.display = "none";
+                    document.getElementById('sessionTime').innerText = "—";
+                    document.getElementById('sessionLocation').innerText = "—";
+                    return;
+                }
 
-                Array.from(availableSessions).sort().reverse().forEach(sess => {
+                select.disabled = false;
+                setVoteButtonsDisabled(false);
+
+                activeSessionName = (data.activeSession && sortedSessions.includes(data.activeSession))
+                    ? data.activeSession
+                    : sortedSessions[0];
+
+                sortedSessions.forEach(sess => {
                     const opt = document.createElement('option');
                     opt.value = sess;
-                    opt.innerText = sess === activeSessionName ? `${sess} (Current Active)` : sess;
+                    const label = formatSessionDisplay(sess);
+                    opt.innerText = sess === activeSessionName ? `${label} (Current Active)` : label;
                     select.appendChild(opt);
                 });
 
@@ -329,13 +458,20 @@
             const details = sessionDetailsMap[selected];
 
             if (details) {
-                document.getElementById('bookTitle').innerText = details.title || "No Title Set";
+                const { displayDate, pureTime } = extractDateAndTime(details);
+                document.getElementById('bookTitle').innerText = details.title || "";
                 document.getElementById('bookAuthor').innerText = details.author || "";
-                document.getElementById('sessionTime').innerText = details.time || "3:30 PM - 5:00 PM";
+
+                const dateRow = document.getElementById('sessionDateRow');
+                if (displayDate) {
+                    document.getElementById('sessionDate').innerText = displayDate;
+                    dateRow.style.display = "flex";
+                } else {
+                    dateRow.style.display = "none";
+                }
+
+                document.getElementById('sessionTime').innerText = pureTime || "3:30 PM - 5:00 PM";
                 document.getElementById('sessionLocation').innerText = details.location || "CamTech University, lobby";
-            } else {
-                document.getElementById('bookTitle').innerText = "No Title Set";
-                document.getElementById('bookAuthor').innerText = "";
             }
         }
 
@@ -348,8 +484,6 @@
             document.querySelectorAll('.btn-vote').forEach(b => b.disabled = disabled);
         }
 
-        // Attend / Not Sure call this directly on a single click — no confirm step.
-        // Can't Attend routes through the reason box first, then calls this too.
         async function submitResponse(statusValue) {
             const userName = document.getElementById('userName').value.trim();
             const session = document.getElementById('sessionSelect').value;
@@ -357,6 +491,13 @@
             const rating = document.getElementById('userRating').value;
             const comment = document.getElementById('userComment').value.trim();
             const alertBox = document.getElementById('statusAlert');
+
+            if (!session) {
+                alertBox.className = "status-msg status-error";
+                alertBox.innerText = "No active session is available yet.";
+                alertBox.style.display = "block";
+                return;
+            }
 
             if (!userName || userName.toLowerCase() === "undefined" || userName.toLowerCase() === "null") {
                 alertBox.className = "status-msg status-error";
@@ -382,6 +523,7 @@
             const payload = {
                 user: userName,
                 session: session,
+                track: TRACK,
                 status: statusValue,
                 reason: statusValue === "Can't Attend" ? reason : "",
                 rating: rating,
@@ -397,7 +539,7 @@
                 });
 
                 alertBox.className = "status-msg status-success";
-                alertBox.innerText = `✅ Thank you ${userName}! Recorded: "${statusValue}"`;
+                alertBox.innerText = `✅ Thank you ${userName}! Recorded for Student Reading: "${statusValue}"`;
                 document.getElementById('cantReasonBox').style.display = 'none';
 
                 if (window.Telegram && window.Telegram.WebApp) {
