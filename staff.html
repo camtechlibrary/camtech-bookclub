@@ -240,6 +240,7 @@
             <div class="session-info-card">
                 <div class="session-book-title" id="bookTitle">Loading book details...</div>
                 <div class="session-book-author" id="bookAuthor">...</div>
+                <div class="session-meta-row" id="sessionProgressRow" style="display:none;">📖 <span id="sessionProgress"></span></div>
                 <div class="session-meta-row" id="sessionDateRow" style="display:none;">📆 <span id="sessionDate">Date TBD</span></div>
                 <div class="session-meta-row">🕒 <span id="sessionTime">3:30 PM - 5:00 PM</span></div>
                 <div class="session-meta-row">📍 <span id="sessionLocation">CamTech University, lobby</span></div>
@@ -422,8 +423,9 @@
                     select.disabled = true;
                     setVoteButtonsDisabled(true);
 
-                    document.getElementById('bookTitle').innerText = "No Active Session Yet";
+document.getElementById('bookTitle').innerText = "No Active Session Yet";
                     document.getElementById('bookAuthor').innerText = "Please check back once the admin creates Session 1.";
+                    document.getElementById('sessionProgressRow').style.display = "none";
                     document.getElementById('sessionDateRow').style.display = "none";
                     document.getElementById('sessionTime').innerText = "—";
                     document.getElementById('sessionLocation').innerText = "—";
@@ -462,6 +464,22 @@
                 document.getElementById('bookTitle').innerText = details.title || "";
                 document.getElementById('bookAuthor').innerText = details.author || "";
 
+                const chapter = (details.chapter || details.Chapter || "").toString().trim();
+                const page = (details.page || details.Page || "").toString().trim();
+                const progressText = [
+                    chapter,
+                    page ? `Page ${page}` : ""
+                ].filter(Boolean).join(" • ");
+
+                const progressRow = document.getElementById('sessionProgressRow');
+                if (progressText) {
+                    document.getElementById('sessionProgress').innerText = progressText;
+                    progressRow.style.display = "flex";
+                } else {
+                    progressRow.style.display = "none";
+                }
+
+                const dateRow = document.getElementById('sessionDateRow');
                 const dateRow = document.getElementById('sessionDateRow');
                 if (displayDate) {
                     document.getElementById('sessionDate').innerText = displayDate;
