@@ -3,555 +3,82 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CamTech Book Club - Student Reading RSVP</title>
+    <title>CamTech Book Club - Reading RSVP</title>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="rsvp.css">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <style>
-        :root {
-            --camtech-navy: #183B70;
-            --camtech-accent-blue: #C0D6F0;
-            --track-primary: #183B70;
-            --track-primary-hover: #234E8C;
-            --track-light: #EBF2FA;
-            --track-accent: #C0D6F0;
-            --bg-sand: #F5F1EA;
-            --card-bg: #FFFFFF;
-            --text-dark: #2C3E50;
-            --text-muted: #70685C;
-        }
-
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background: var(--bg-sand);
-            color: var(--text-dark);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: flex-start;
-            padding: 16px;
-        }
-
-        .app-container {
-            width: 100%;
-            max-width: 440px;
-            background: var(--card-bg);
-            border-radius: 16px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.06);
-            border: 1px solid #EAE3D9;
-            overflow: hidden;
-        }
-
-        .brand-header {
-            background: var(--camtech-navy);
-            color: #FFFFFF;
-            padding: 18px 16px;
-            text-align: center;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .header-logo {
-            height: 40px;
-            width: auto;
-            object-fit: contain;
-            background: #FFFFFF;
-            padding: 4px 10px;
-            border-radius: 8px;
-        }
-
-        .brand-title {
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 1px;
-            color: var(--camtech-accent-blue);
-            text-transform: uppercase;
-        }
-
-        .page-heading {
-            font-family: 'Playfair Display', serif;
-            font-size: 20px;
-            font-weight: 700;
-            color: #FFFFFF;
-        }
-
-        .section-pill {
-            display: inline-block;
-            margin-top: 2px;
-            padding: 4px 12px;
-            border-radius: 999px;
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
-            background: rgba(255, 255, 255, 0.16);
-            color: #FFFFFF;
-            border: 1px solid rgba(255, 255, 255, 0.28);
-        }
-
-        .form-content {
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-        }
-
-        .form-group {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-
-        .form-label {
-            font-size: 11px;
-            font-weight: 700;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .form-input, .form-select {
-            width: 100%;
-            padding: 10px 12px;
-            border-radius: 8px;
-            border: 1px solid #DCD4C8;
-            font-size: 13px;
-            color: var(--text-dark);
-            outline: none;
-            background: #FAF7F2;
-            transition: border-color 0.2s ease;
-        }
-
-        .form-input:focus, .form-select:focus {
-            border-color: var(--track-primary);
-            background: #FFFFFF;
-        }
-
-        .session-info-card {
-            background: var(--track-light);
-            border: 1px solid var(--track-accent);
-            border-radius: 12px;
-            padding: 14px;
-        }
-
-        .session-book-title {
-            font-family: 'Playfair Display', serif;
-            font-size: 16px;
-            font-weight: 700;
-            color: var(--track-primary);
-            margin-bottom: 2px;
-        }
-
-        .session-book-author {
-            font-size: 12px;
-            color: var(--text-muted);
-            margin-bottom: 10px;
-        }
-
-        .session-meta-row {
-            font-size: 12px;
-            color: var(--track-primary);
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            margin-top: 4px;
-            font-weight: 500;
-        }
-
-        .vote-options {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            margin-top: 6px;
-        }
-
-        .btn-vote {
-            width: 100%;
-            padding: 12px;
-            border-radius: 10px;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-            border: none;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            transition: transform 0.1s ease, background 0.2s ease;
-        }
-
-        .btn-vote:active { transform: scale(0.98); }
-        .btn-vote:disabled { opacity: 0.55; cursor: not-allowed; }
-        .btn-attend { background: var(--track-primary); color: #FFFFFF; }
-        .btn-attend:hover:not(:disabled) { background: var(--track-primary-hover); }
-        .btn-cant { background: #FFEBEE; color: #C62828; border: 1px solid #FFCDD2; }
-        .btn-cant:hover:not(:disabled) { background: #FFCDD2; }
-        .btn-unsure { background: #FFFDE7; color: #F57F17; border: 1px solid #FFF59D; }
-        .btn-unsure:hover:not(:disabled) { background: #FFF59D; }
-
-        .conditional-box {
-            display: none;
-            flex-direction: column;
-            gap: 10px;
-            background: #FAF7F2;
-            padding: 12px;
-            border-radius: 10px;
-            border: 1px solid #EAE3D9;
-        }
-
-        .status-msg {
-            padding: 10px;
-            border-radius: 8px;
-            font-size: 12px;
-            text-align: center;
-            display: none;
-            font-weight: 600;
-        }
-        .status-success { background: #E8F5E9; color: #2E7D32; border: 1px solid #A5D6A7; }
-        .status-error { background: #FFEBEE; color: #C62828; border: 1px solid #FFCDD2; }
-
-        .footer-credit { text-align: center; font-size: 11px; color: var(--text-muted); padding: 12px 20px 16px; }
-    </style>
+    <script src="config.js"></script>
+    <script src="common.js"></script>
 </head>
 <body>
-
     <div class="app-container">
         <div class="brand-header">
             <img src="camtech_logo.png" alt="CamTech Logo" class="header-logo" onerror="this.style.display='none'">
             <div class="brand-title">CamTech Library Book Club</div>
-            <div class="page-heading">Student Reading &amp; Discussion</div>
-            <div class="section-pill">🎓 Student Section</div>
+            <div class="page-heading" id="pageHeading">Reading &amp; Discussion</div>
+            <div class="section-pill" id="sectionPill"></div>
         </div>
 
         <div class="form-content">
             <div class="form-group">
-                <label class="form-label" for="userName">Student Full Name</label>
-                <input type="text" id="userName" class="form-input" placeholder="e.g. Sokha Chan" required>
+                <label class="form-label" for="userName" id="nameLabel">Full Name</label>
+                <input type="text" id="userName" class="form-input" maxlength="80" autocomplete="name" required>
             </div>
 
             <div class="form-group">
                 <label class="form-label" for="sessionSelect">Select Session</label>
-                <select id="sessionSelect" class="form-select" onchange="onSessionSelectChange()"></select>
+                <select id="sessionSelect" class="form-select" disabled>
+                    <option value="">Loading sessions...</option>
+                </select>
             </div>
 
-        <div class="session-info-card">
-          <div class="session-book-title" id="bookTitle">Loading book details...</div>
-          <div class="session-book-author" id="bookAuthor">...</div>
-          <div class="session-meta-row" id="sessionProgressRow" style="display:none;">📖 <span id="sessionProgress"></span></div>
-          <div class="session-meta-row" id="sessionDateRow" style="display:none;">📅 <span id="sessionDate">Date TBD</span></div>
-          <div class="session-meta-row">🕒 <span id="sessionTime">3:30 PM - 5:00 PM</span></div>
-          <div class="session-meta-row">📍 <span id="sessionLocation">CamTech University, Lobby</span></div>
-        </div>
+            <div class="session-info-card">
+                <div class="session-book-title" id="bookTitle">Loading book details...</div>
+                <div class="session-book-author" id="bookAuthor"></div>
+                <div class="session-meta-row" id="readingRow" hidden>📖 <span id="readingText"></span></div>
+                <div class="session-meta-row" id="dateRow" hidden>📅 <span id="sessionDate"></span></div>
+                <div class="session-meta-row">🕒 <span id="sessionTime">—</span></div>
+                <div class="session-meta-row">📍 <span id="sessionLocation">—</span></div>
+            </div>
+
+            <div id="loadError" class="status-msg status-error"></div>
 
             <label class="form-label">Will you join us?</label>
-
             <div class="vote-options">
-                <button type="button" class="btn-vote btn-attend" onclick="submitResponse('I\'ll Attend')">
-                    ✅ I'll Attend
-                </button>
-                <button type="button" class="btn-vote btn-cant" onclick="toggleCantReasonBox()">
-                    ❌ Can't Attend
-                </button>
-                <button type="button" class="btn-vote btn-unsure" onclick="submitResponse('Not Sure Yet')">
-                    🤔 Not Sure Yet
-                </button>
+                <button type="button" class="btn-vote btn-attend" data-status="I'll Attend" disabled>✅ I'll Attend</button>
+                <button type="button" class="btn-vote btn-cant" id="btnCant" disabled>❌ Can't Attend</button>
+                <button type="button" class="btn-vote btn-unsure" data-status="Not Sure Yet" disabled>🤔 Not Sure Yet</button>
             </div>
 
             <div class="conditional-box" id="cantReasonBox">
-                <label class="form-label" for="cantReason">Reason for missing session:</label>
-                <input type="text" id="cantReason" class="form-input" placeholder="e.g. Class conflict, exam...">
-                <button type="button" class="btn-vote btn-cant" onclick="submitResponse('Can\'t Attend')">
-                    Confirm Submission
-                </button>
+                <label class="form-label" for="cantReason">Reason for missing the session</label>
+                <input type="text" id="cantReason" class="form-input" maxlength="300" placeholder="e.g. Class conflict, exam...">
+                <button type="button" class="btn-vote btn-cant" data-status="Can't Attend" disabled>Confirm "Can't Attend"</button>
             </div>
 
-            <div class="conditional-box" id="feedbackBox" style="display: flex;">
-                <label class="form-label">Optional Feedback / Rating</label>
-                <select id="userRating" class="form-select">
-                    <option value="">Rate past session (Optional)</option>
-                    <option value="5 ⭐">5 ⭐ - Excellent</option>
-                    <option value="4 ⭐">4 ⭐ - Very Good</option>
-                    <option value="3 ⭐">3 ⭐ - Good</option>
-                    <option value="2 ⭐">2 ⭐ - Average</option>
-                    <option value="1 ⭐">1 ⭐ - Needs Improvement</option>
-                </select>
-                <input type="text" id="userComment" class="form-input" placeholder="Comments or book recommendations...">
+            <div class="conditional-box" id="feedbackBox" style="display:flex;">
+                <label class="form-label">Feedback <span class="optional">(optional)</span></label>
+                <div class="feedback-row" id="ratingRow">
+                    <select id="ratedSession" class="form-select" aria-label="Session to rate"></select>
+                    <select id="userRating" class="form-select" aria-label="Rating">
+                        <option value="">No rating</option>
+                        <option value="5">5 ⭐ Excellent</option>
+                        <option value="4">4 ⭐ Very good</option>
+                        <option value="3">3 ⭐ Good</option>
+                        <option value="2">2 ⭐ Average</option>
+                        <option value="1">1 ⭐ Needs work</option>
+                    </select>
+                </div>
+                <div class="hint" id="ratingHint">Pick an earlier session, then give it a rating.</div>
+                <input type="text" id="userComment" class="form-input" maxlength="500" placeholder="Comments or book recommendations...">
             </div>
 
-            <div id="statusAlert" class="status-msg"></div>
+            <div id="statusAlert" class="status-msg" role="status" aria-live="polite"></div>
         </div>
 
-        <div class="footer-credit">
-            CamTech University • Library Services Console
-        </div>
+        <div class="footer-credit">CamTech University • Library Services</div>
     </div>
 
-    <script>
-        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyiiHQS1n7EkTep6OXYWA2aPEZBsb2pAuxty8El4RmzZPkt2sbNkASw4H3Buep6BjQL/exec";
-        const TRACK = "student";
-        let sessionDetailsMap = {};
-        let activeSessionName = "";
-
-        const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-        function formatIsoDate(isoStr) {
-            if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr.trim())) return "";
-            const [y, m, d] = isoStr.trim().split("-").map(Number);
-            const dt = new Date(y, m - 1, d);
-            if (isNaN(dt.getTime())) return "";
-            return `${DAY_NAMES[dt.getDay()]}, ${d} ${MONTH_NAMES[m - 1]} ${y}`;
-        }
-
-        function parseFormattedDateToIso(str) {
-            if (!str) return "";
-            const isoMatch = str.match(/(\d{4}-\d{2}-\d{2})/);
-            if (isoMatch) return isoMatch[1];
-
-            const textMatch = str.match(/(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
-            if (textMatch) {
-                const day = String(parseInt(textMatch[1], 10)).padStart(2, "0");
-                const monthIdx = MONTH_NAMES.findIndex(m => m.toLowerCase() === textMatch[2].toLowerCase());
-                const year = textMatch[3];
-                if (monthIdx >= 0) {
-                    return `${year}-${String(monthIdx + 1).padStart(2, "0")}-${day}`;
-                }
-            }
-            return "";
-        }
-
-        function extractDateAndTime(details) {
-            if (!details || typeof details !== "object") {
-                return { isoDate: "", displayDate: "", pureTime: "3:30 PM - 5:00 PM" };
-            }
-            const rawTime = (details.time || "").trim();
-            let isoDate = (details.date || "").trim();
-            let displayDate = (details.formattedDate || "").trim();
-            let pureTime = rawTime || "3:30 PM - 5:00 PM";
-
-            if (rawTime.includes("•")) {
-                const parts = rawTime.split("•").map(s => s.trim());
-                if (!displayDate) displayDate = parts[0];
-                pureTime = parts.slice(1).join(" • ") || "3:30 PM - 5:00 PM";
-            } else if (/\s+at\s+/i.test(rawTime)) {
-                const idx = rawTime.search(/\s+at\s+/i);
-                const left = rawTime.slice(0, idx).trim();
-                const right = rawTime.slice(idx).replace(/^\s*at\s+/i, "").trim();
-                if (parseFormattedDateToIso(left)) {
-                    if (!displayDate) displayDate = left;
-                    pureTime = right || "3:30 PM - 5:00 PM";
-                }
-            }
-
-            if (!isoDate && displayDate) {
-                isoDate = parseFormattedDateToIso(displayDate);
-            }
-            if (!isoDate && rawTime) {
-                isoDate = parseFormattedDateToIso(rawTime);
-            }
-            if (!displayDate && isoDate) {
-                displayDate = formatIsoDate(isoDate);
-            }
-
-            return { isoDate, displayDate, pureTime };
-        }
-
-        const TRACK_REGEX = /^Student\s*-\s*Session\s+\d+$/i;
-        function isTrackSession(sessionKey) {
-            return Boolean(sessionKey && TRACK_REGEX.test(sessionKey.trim()));
-        }
-
-        function hasValidDetails(details) {
-            if (!details || typeof details !== 'object') return false;
-            const title = (details.title || '').trim();
-            if (!title) return false;
-            const lower = title.toLowerCase();
-            if (lower === 'no title set' || lower === 'untitled book' || lower === 'tbd' || lower === 'none') {
-                return false;
-            }
-            return true;
-        }
-
-        function getSessionNumber(sessionKey) {
-            const match = (sessionKey || "").match(/Session\s+(\d+)/i);
-            return match ? parseInt(match[1], 10) : 0;
-        }
-
-        function formatSessionDisplay(sessionKey) {
-            return (sessionKey || "").replace(/^(?:Staff|Student)\s*-\s*/i, "").trim();
-        }
-
-        window.addEventListener('DOMContentLoaded', () => {
-            if (window.Telegram && window.Telegram.WebApp) {
-                const tg = window.Telegram.WebApp;
-                tg.ready();
-                tg.expand();
-                if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
-                    const u = tg.initDataUnsafe.user;
-                    const fullName = `${u.first_name || ''} ${u.last_name || ''}`.trim();
-                    if (fullName) document.getElementById('userName').value = fullName;
-                }
-            }
-            fetchSessionMetadata();
-        });
-
-        async function fetchSessionMetadata() {
-            const select = document.getElementById('sessionSelect');
-            try {
-                const res = await fetch(`${SCRIPT_URL}?action=getDetails`);
-                const data = await res.json();
-
-                const rawDetails = data.details || {};
-                sessionDetailsMap = {};
-                Object.keys(rawDetails).forEach(k => {
-                    if (isTrackSession(k) && hasValidDetails(rawDetails[k])) {
-                        sessionDetailsMap[k] = rawDetails[k];
-                    }
-                });
-
-                const sortedSessions = Object.keys(sessionDetailsMap).sort((a, b) => getSessionNumber(b) - getSessionNumber(a));
-
-                select.innerHTML = '';
-                if (sortedSessions.length === 0) {
-                    const opt = document.createElement('option');
-                    opt.value = "";
-                    opt.innerText = "No Student Reading sessions created yet";
-                    select.appendChild(opt);
-                    select.disabled = true;
-                    setVoteButtonsDisabled(true);
-
-                    document.getElementById('bookTitle').innerText = "No Active Session Yet";
-                    document.getElementById('bookAuthor').innerText = "Please check back once the admin creates Session 1.";
-                    document.getElementById('sessionDateRow').style.display = "none";
-                    document.getElementById('sessionTime').innerText = "—";
-                    document.getElementById('sessionLocation').innerText = "—";
-                    return;
-                }
-
-                select.disabled = false;
-                setVoteButtonsDisabled(false);
-
-                activeSessionName = (data.activeSession && sortedSessions.includes(data.activeSession))
-                    ? data.activeSession
-                    : sortedSessions[0];
-
-                sortedSessions.forEach(sess => {
-                    const opt = document.createElement('option');
-                    opt.value = sess;
-                    const label = formatSessionDisplay(sess);
-                    opt.innerText = sess === activeSessionName ? `${label} (Current Active)` : label;
-                    select.appendChild(opt);
-                });
-
-                select.value = activeSessionName;
-                onSessionSelectChange();
-            } catch (err) {
-                console.error("Backend fetch error:", err);
-                onSessionSelectChange();
-            }
-        }
-
-        function onSessionSelectChange() {
-            const selected = document.getElementById('sessionSelect').value;
-            const details = sessionDetailsMap[selected];
-
-            if (details) {
-                const { displayDate, pureTime } = extractDateAndTime(details);
-                document.getElementById('bookTitle').innerText = details.title || "";
-                document.getElementById('bookAuthor').innerText = details.author || "";
-
-                const dateRow = document.getElementById('sessionDateRow');
-                if (displayDate) {
-                    document.getElementById('sessionDate').innerText = displayDate;
-                    dateRow.style.display = "flex";
-                } else {
-                    dateRow.style.display = "none";
-                }
-
-                document.getElementById('sessionTime').innerText = pureTime || "3:30 PM - 5:00 PM";
-                document.getElementById('sessionLocation').innerText = details.location || "CamTech University, lobby";
-            }
-        }
-
-        function toggleCantReasonBox() {
-            const box = document.getElementById('cantReasonBox');
-            box.style.display = box.style.display === 'flex' ? 'none' : 'flex';
-        }
-
-        function setVoteButtonsDisabled(disabled) {
-            document.querySelectorAll('.btn-vote').forEach(b => b.disabled = disabled);
-        }
-
-        async function submitResponse(statusValue) {
-            const userName = document.getElementById('userName').value.trim();
-            const session = document.getElementById('sessionSelect').value;
-            const reason = document.getElementById('cantReason').value.trim();
-            const rating = document.getElementById('userRating').value;
-            const comment = document.getElementById('userComment').value.trim();
-            const alertBox = document.getElementById('statusAlert');
-
-            if (!session) {
-                alertBox.className = "status-msg status-error";
-                alertBox.innerText = "No active session is available yet.";
-                alertBox.style.display = "block";
-                return;
-            }
-
-            if (!userName || userName.toLowerCase() === "undefined" || userName.toLowerCase() === "null") {
-                alertBox.className = "status-msg status-error";
-                alertBox.innerText = "Please enter your full name before submitting.";
-                alertBox.style.display = "block";
-                return;
-            }
-
-            if (statusValue === "Can't Attend" && !reason) {
-                alertBox.className = "status-msg status-error";
-                alertBox.innerText = "Please enter your reason for missing the session.";
-                alertBox.style.display = "block";
-                return;
-            }
-
-            setVoteButtonsDisabled(true);
-            alertBox.className = "status-msg";
-            alertBox.style.background = "#EBF2FA";
-            alertBox.style.color = "#183B70";
-            alertBox.innerText = "Submitting response...";
-            alertBox.style.display = "block";
-
-            const payload = {
-                user: userName,
-                session: session,
-                track: TRACK,
-                status: statusValue,
-                reason: statusValue === "Can't Attend" ? reason : "",
-                rating: rating,
-                comment: comment
-            };
-
-            try {
-                await fetch(SCRIPT_URL, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                alertBox.className = "status-msg status-success";
-                alertBox.innerText = `✅ Thank you ${userName}! Recorded for Student Reading: "${statusValue}"`;
-                document.getElementById('cantReasonBox').style.display = 'none';
-
-                if (window.Telegram && window.Telegram.WebApp) {
-                    setTimeout(() => window.Telegram.WebApp.close(), 1500);
-                }
-            } catch (err) {
-                alertBox.className = "status-msg status-error";
-                alertBox.innerText = "Submission error. Check network connection.";
-                setVoteButtonsDisabled(false);
-            }
-        }
-    </script>
+    <script src="rsvp.js"></script>
 </body>
 </html>

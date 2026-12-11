@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>CamTech Library System - Reading Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="dashboard.css">
+    <script src="config.js"></script>
+    <script src="common.js"></script>
+</head>
+<body>
+    <div class="top-navbar">
+        <div class="nav-brand">
+            <img src="camtech_logo.png" alt="CamTech Logo" class="nav-logo" onerror="this.style.display='none'">
+            <span>CAMTECH LIBRARY SYSTEM</span>
+        </div>
+        <div class="nav-dash-switcher" aria-label="Switch dashboard">
+            <a href="dashboard.html?track=student" class="dash-switch-link" data-track="student">🎓 Student Dashboard</a>
+            <a href="dashboard.html?track=staff" class="dash-switch-link" data-track="staff">👔 Staff Dashboard</a>
+        </div>
+        <div class="nav-title">
+            <span class="live-dot"></span>
+            <span id="navTitle">Reading Console</span>
+            <button type="button" class="btn-logout" id="btnLogout">Log out</button>
+        </div>
+    </div>
+
+    <div class="dashboard-container">
+        <div id="statusBanner" class="status-alert-banner banner-neutral">
+            <span id="statusBannerText">Loading...</span>
+            <span id="statusPercentage" style="font-size: 12px; opacity: 0.8;"></span>
+        </div>
+
+        <div class="header-row">
+            <div>
+                <div class="track-badge-row">
+                    <span class="track-badge" id="trackBadge"></span>
+                    <button type="button" class="btn-copy-link" id="copyVoteLinkBtn">🔗 Copy Vote Link</button>
+                </div>
+                <h1 class="page-title" id="pageTitle">Reading Attendance</h1>
+                <div class="page-subtext" id="pageSubtext">Session management &amp; participant feedback</div>
+            </div>
+
+            <div class="week-selector-card">
+                <label for="filterSession">Session:</label>
+                <select id="filterSession"></select>
+                <button type="button" class="btn-add-session" id="btnAddSession">➕ Add Session</button>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-card confirmed"><div class="metric-label">Confirmed</div><div class="metric-value" id="countAttend">0</div></div>
+                <div class="metric-card cant"><div class="metric-label">Unable</div><div class="metric-value" id="countCant">0</div></div>
+                <div class="metric-card unsure"><div class="metric-label">Not Sure</div><div class="metric-value" id="countUnsure">0</div></div>
+                <div class="metric-card no-response"><div class="metric-label">Replies</div><div class="metric-value" id="countTotal">0</div></div>
+                <div class="metric-card rating"><div class="metric-label">Avg Rating</div><div class="metric-value" id="avgRating">—</div><div class="metric-sub" id="ratingCount"></div></div>
+            </div>
+        </div>
+
+        <div class="content-grid">
+            <div>
+                <div class="side-card">
+                    <div class="side-card-header">
+                        <div class="card-label" id="sideCardLabel">Session details</div>
+                        <button type="button" class="btn-edit-side" id="btnEditSession">✏️ Edit Details</button>
+                    </div>
+                    <div class="book-title" id="sideCardBookTitle">—</div>
+                    <div class="book-author" id="sideCardBookAuthor"></div>
+                    <div class="meta-item">📅 <span id="sideCardSession">—</span></div>
+                    <div class="meta-item">📖 <span id="sideCardReading">—</span></div>
+                    <div class="meta-item">📆 <span id="sideCardDate">—</span></div>
+                    <div class="meta-item">🕒 <span id="sideCardTime">—</span></div>
+                    <div class="meta-item">📍 <span id="sideCardLocation">—</span></div>
+                </div>
+
+                <div class="side-card tool">
+                    <div class="card-label">📖 Page Reading Splitter</div>
+                    <div class="tool-input-group">
+                        <label for="totalPages">Total book pages:</label>
+                        <input type="number" id="totalPages" value="200" min="0">
+                        <label for="totalMembers">Members joining (filled from "Confirmed"):</label>
+                        <input type="number" id="totalMembers" value="0" min="0">
+                    </div>
+                    <div class="calc-result" id="pageResult">No confirmed members yet.</div>
+                </div>
+            </div>
+
+            <div>
+                <div class="table-card">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Participant</th>
+                                <th>Session</th>
+                                <th>Response</th>
+                                <th>Can't Join Reason</th>
+                                <th title="Rating this person gave to this session">Rating</th>
+                                <th>Comment</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="attendanceTable">
+                            <tr><td colspan="7" class="table-msg">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="actions-footer">
+                    <div class="actions-footer-buttons">
+                        <button type="button" class="btn-action btn-primary" id="btnRefresh">Refresh Data</button>
+                        <button type="button" class="btn-action btn-secondary" id="btnCsv">Download CSV</button>
+                        <button type="button" class="btn-action btn-secondary" onclick="window.print()">Print Report</button>
+                        <button type="button" class="btn-action btn-danger" id="btnClear">🗑️ Clear History</button>
+                    </div>
+                    <div id="syncStatus" style="font-size: 11px; color: #8C8275;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- LOGIN -->
+    <div class="modal-overlay login-overlay" id="loginModal">
+        <form class="modal-card" id="loginForm">
+            <div class="modal-title">Organiser login</div>
+            <p class="login-note">This dashboard can change and delete attendance records. Enter the organiser password set in the Apps Script (ADMIN_KEY).</p>
+            <div class="modal-field">
+                <label for="adminKey">Password</label>
+                <input type="password" id="adminKey" autocomplete="current-password" required>
+            </div>
+            <label class="modal-field-checkbox"><input type="checkbox" id="rememberKey"> Remember on this device</label>
+            <div class="modal-error" id="loginError"></div>
+            <div class="modal-actions">
+                <button type="submit" class="btn-action btn-primary" id="btnLogin">Log in</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- EDIT ENTRY -->
+    <div class="modal-overlay" id="editModal">
+        <div class="modal-card">
+            <div class="modal-title">Edit entry</div>
+            <div class="modal-field"><label for="editUser">Participant name</label><input type="text" id="editUser" maxlength="80"></div>
+            <div class="modal-field"><label for="editSession">Session</label><select id="editSession"></select></div>
+            <div class="modal-field">
+                <label for="editStatus">Response</label>
+                <select id="editStatus">
+                    <option value="I'll Attend">I'll Attend</option>
+                    <option value="Can't Attend">Can't Attend</option>
+                    <option value="Not Sure Yet">Not Sure Yet</option>
+                </select>
+            </div>
+            <div class="modal-field"><label for="editReason">Can't join reason</label><input type="text" id="editReason" maxlength="300"></div>
+            <div class="modal-field"><label for="editComment">Comment</label><input type="text" id="editComment" maxlength="500"></div>
+            <div class="modal-error" id="editError"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn-action btn-secondary" data-close="editModal">Cancel</button>
+                <button type="button" class="btn-action btn-primary" id="btnSaveEdit">Save changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CREATE / EDIT SESSION -->
+    <div class="modal-overlay" id="sessionModal">
+        <div class="modal-card">
+            <div class="modal-title" id="sessionModalTitle">Add session</div>
+            <div class="modal-field"><label for="sessNumber">Session number</label><input type="number" id="sessNumber" min="1"></div>
+            <div class="modal-field"><label for="sessTitle">Book title *</label><input type="text" id="sessTitle" maxlength="200"></div>
+            <div class="modal-field"><label for="sessAuthor">Author *</label><input type="text" id="sessAuthor" maxlength="120"></div>
+            <div class="modal-row-2col">
+                <div class="modal-field"><label for="sessChapter">Chapter(s)</label><input type="text" id="sessChapter" maxlength="80" placeholder="e.g. Chapter 2-4"></div>
+                <div class="modal-field"><label for="sessPages">Pages</label><input type="text" id="sessPages" maxlength="40" placeholder="e.g. 22-44"></div>
+            </div>
+            <div class="modal-row-2col">
+                <div class="modal-field"><label for="sessDate">Date *</label><input type="date" id="sessDate"></div>
+                <div class="modal-field"><label for="sessTime">Time</label><input type="text" id="sessTime" maxlength="60"></div>
+            </div>
+            <div class="modal-field"><label for="sessLocation">Location</label><input type="text" id="sessLocation" maxlength="120"></div>
+            <label class="modal-field-checkbox" id="broadcastRow"><input type="checkbox" id="sessBroadcast" checked> Send Telegram announcement</label>
+            <div class="modal-error" id="sessionError"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn-action btn-danger" id="btnDeleteSession">Delete session</button>
+                <span class="spacer"></span>
+                <button type="button" class="btn-action btn-secondary" data-close="sessionModal">Cancel</button>
+                <button type="button" class="btn-action btn-primary" id="btnSaveSession">Save session</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="dashboard.js"></script>
+</body>
+</html>
