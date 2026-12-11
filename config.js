@@ -1,7 +1,7 @@
 // CamTech Book Club - settings shared by every page.
 // After you deploy the new Apps Script, paste its /exec link below.
 window.BOOKCLUB_CONFIG = {
-  SCRIPT_URL: "PASTE_YOUR_NEW_APPS_SCRIPT_EXEC_URL_HERE",
+  SCRIPT_URL: "",
 
   DEFAULT_TRACK: "student",
   DEFAULT_TIME: "3:30 PM - 5:00 PM",
