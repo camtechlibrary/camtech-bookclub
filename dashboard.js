@@ -1,14 +1,22 @@
 // Organiser dashboard for both tracks: dashboard.html?track=student or ?track=staff
 (function () {
-  const { C, api, el, formatDate, todayIso, sessionLabel, readingText, csvCell, getStored, setStored } = window.BC;
+  const { C, api, el, formatDate, todayIso, sessionLabel, readingText, csvCell, getStored, setStored, shiftIso, siteBase } = window.BC;
   const TRACK = BC.getTrack();
   const T = C.TRACKS[TRACK];
   const KEY_NAME = "bookclub_admin_key";
 
-  const state = { sessions: [], votes: [], feedback: [], active: "", loaded: false, busy: false, editId: "", editSession: "" };
+  const state = {
+    sessions: [], votes: [], feedback: [], checkins: [], archive: [], today: todayIso(), active: "",
+    loaded: false, busy: false, editId: "", editSession: "", view: "replies", qrSession: ""
+  };
   let adminKey = getStored(KEY_NAME);
-  let inflight = null;   // the refresh currently running, if any
+  let inflight = null;
   const $ = id => document.getElementById(id);
+
+  const SORTS = {
+    replies: [["session", "Newest session first"], ["name", "Name A-Z"], ["status", "Response"], ["came", "Came first"], ["updated", "Last updated"]],
+    members: [["came", "Most sessions attended"], ["rate", "Highest show-up rate"], ["name", "Name A-Z"], ["last", "Most recent"]]
+  };
 
   // ---------- setup ----------
   BC.applyTheme(TRACK);
@@ -16,37 +24,39 @@
   $("navTitle").textContent = `${T.label} Console`;
   $("trackBadge").textContent = `${T.icon} ${T.label} Track`;
   $("pageTitle").textContent = `${T.label} Attendance`;
-  $("copyVoteLinkBtn").textContent = `🔗 Copy ${T.label} Vote Link`;
   document.querySelectorAll(".dash-switch-link").forEach(a => a.classList.toggle("active", a.dataset.track === TRACK));
 
   $("loginForm").addEventListener("submit", onLogin);
   $("btnLogout").addEventListener("click", logout);
   $("filterSession").addEventListener("change", render);
   $("btnAddSession").addEventListener("click", () => openSessionModal(null));
-  $("btnEditSession").addEventListener("click", () => {
-    const s = selectedOrActive();
-    if (s) openSessionModal(s); else openSessionModal(null);
-  });
+  $("btnEditSession").addEventListener("click", () => openSessionModal(selectedOrActive()));
   $("btnSaveSession").addEventListener("click", saveSession);
   $("btnDeleteSession").addEventListener("click", deleteSession);
   $("btnSaveEdit").addEventListener("click", saveEdit);
   $("btnRefresh").addEventListener("click", () => load(false));
   $("btnCsv").addEventListener("click", exportCsv);
+  $("btnReport").addEventListener("click", openReport);
+  $("btnReportSessions").addEventListener("click", () => exportReport("sessions"));
+  $("btnReportMembers").addEventListener("click", () => exportReport("members"));
   $("btnClear").addEventListener("click", clearHistory);
-  $("copyVoteLinkBtn").addEventListener("click", copyVoteLink);
+  $("copyVoteLinkBtn").addEventListener("click", e => copyLink(e.currentTarget, siteBase() + "?track=" + TRACK));
+  $("copyFeedbackLinkBtn").addEventListener("click", e => copyLink(e.currentTarget, siteBase() + "feedback.html?track=" + TRACK));
+  $("btnCheckinQr").addEventListener("click", openQr);
+  $("btnAddWalkin").addEventListener("click", addWalkin);
+  $("btnCopyQrLink").addEventListener("click", e => copyLink(e.currentTarget, $("qrLink").href));
   $("totalPages").addEventListener("input", calcPages);
   $("totalMembers").addEventListener("input", calcPages);
+  $("searchBox").addEventListener("input", renderView);
+  $("sortBox").addEventListener("change", renderView);
+  document.querySelectorAll(".view-tab").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
   document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => closeModal(b.dataset.close)));
+  fillSort();
 
-  if (adminKey) {
-    hideModal("loginModal");
-    load(false);
-  } else {
-    showLogin();
-  }
+  if (adminKey) { closeModal("loginModal"); load(false); } else { showLogin(); }
 
   setInterval(() => {
-    if (!adminKey || document.hidden || anyModalOpen() || state.busy) return;
+    if (!adminKey || document.hidden || anyModalOpen() || state.view === "archive") return;
     load(true);
   }, C.REFRESH_MS);
 
@@ -67,7 +77,7 @@
       adminKey = key;
       setStored(KEY_NAME, key, $("rememberKey").checked);
       $("adminKey").value = "";
-      hideModal("loginModal");
+      closeModal("loginModal");
       load(false);
     } catch (err) {
       showError("loginError", err.message);
@@ -79,12 +89,11 @@
   function logout() {
     adminKey = "";
     setStored(KEY_NAME, "");
-    state.votes = []; state.feedback = []; state.sessions = [];
+    Object.assign(state, { votes: [], feedback: [], checkins: [], sessions: [], archive: [] });
     render();
     showLogin();
   }
 
-  // Every organiser call goes through here, so a wrong or changed password sends you back to login.
   async function adminApi(action, data) {
     try {
       return await api(action, Object.assign({ key: adminKey, track: TRACK }, data || {}));
@@ -92,7 +101,7 @@
       if (err.code === "unauthorized" || err.code === "locked") {
         adminKey = "";
         setStored(KEY_NAME, "");
-        closeAllModals();
+        ["editModal", "sessionModal", "qrModal", "reportModal"].forEach(closeModal);
         showLogin(err.message);
       }
       throw err;
@@ -103,7 +112,7 @@
   async function load(silent) {
     if (inflight) {
       if (silent) return;
-      await inflight.catch(() => {});   // let the background refresh finish, then load fresh data
+      await inflight.catch(() => {});
     }
     inflight = doLoad(silent);
     try { await inflight; } finally { inflight = null; }
@@ -117,9 +126,12 @@
       state.sessions = data.sessions || [];
       state.votes = data.votes || [];
       state.feedback = data.feedback || [];
+      state.checkins = data.checkins || [];
+      state.today = data.today || todayIso();
       state.active = data.activeSession || "";
       state.loaded = true;
       fillSessionFilter();
+      if (state.view === "archive") await loadArchive();
       render();
       $("syncStatus").textContent = `Last updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · auto refresh every ${Math.round(C.REFRESH_MS / 1000)}s`;
     } catch (err) {
@@ -131,39 +143,92 @@
     }
   }
 
-  function sessionByKey(key) { return state.sessions.find(s => s.session === key) || null; }
-
-  function selectedKey() { return $("filterSession").value || "ALL"; }
-
-  function selectedOrActive() {
-    const k = selectedKey();
-    return sessionByKey(k === "ALL" ? state.active : k);
+  async function loadArchive() {
+    const data = await adminApi("listArchive");
+    state.archive = data.batches || [];
   }
+
+  const sessionByKey = key => state.sessions.find(s => s.session === key) || null;
+  const selectedKey = () => $("filterSession").value || "ALL";
+  const selectedOrActive = () => sessionByKey(selectedKey() === "ALL" ? state.active : selectedKey());
 
   function fillSessionFilter() {
     const select = $("filterSession");
     const prev = select.value;
     select.replaceChildren(el("option", { value: "ALL", text: `All ${T.label} sessions` }));
     state.sessions.forEach(s => select.appendChild(el("option", {
-      value: s.session, text: sessionLabel(s.session) + (s.session === state.active ? " (Current)" : "")
+      value: s.session,
+      text: `${sessionLabel(s.session)}${s.date ? " · " + s.date : ""}${s.session === state.active ? " (Next)" : ""}`
     })));
     const keys = state.sessions.map(s => s.session);
-    if (prev && (prev === "ALL" || keys.includes(prev))) select.value = prev;
-    else select.value = state.active || "ALL";
+    select.value = prev && (prev === "ALL" || keys.includes(prev)) ? prev : (state.active || "ALL");
   }
+
+  // ---------- attendance logic ----------
+  // Same person: same Telegram/ID/name key; if both gave an ID, the IDs must match; otherwise same name.
+  const samePerson = (a, b) => {
+    if (a.userKey === b.userKey) return true;
+    if (a.memberId && b.memberId) return a.memberId === b.memberId;
+    return Boolean(a.nameKey) && a.nameKey === b.nameKey;
+  };
+
+  function checkinFor(vote) {
+    return state.checkins.find(c => c.session === vote.session && samePerson(c, vote)) || null;
+  }
+  function ratingFor(p) {
+    const f = state.feedback.find(x => x.session === p.session && samePerson(x, p));
+    return f || null;
+  }
+  function walkinsFor(sessionKey) {
+    const votes = state.votes.filter(v => v.session === sessionKey);
+    return state.checkins.filter(c => c.session === sessionKey && !votes.some(v => samePerson(c, v)));
+  }
+  // A session is over the day after its date; only then can someone be a no-show.
+  const sessionHappened = s => Boolean(s && s.date && s.date < state.today);
 
   // ---------- render ----------
   function render() {
-    const key = selectedKey();
-    const rows = key === "ALL" ? state.votes : state.votes.filter(v => v.session === key);
     renderSideCard();
-    renderTable(rows);
-    renderMetrics(key, rows);
+    renderMetrics();
+    renderView();
+  }
+
+  function setView(view) {
+    state.view = view;
+    document.querySelectorAll(".view-tab").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+    $("viewTools").style.visibility = view === "archive" ? "hidden" : "visible";
+    fillSort();
+    if (view === "archive") {
+      tableMessage("Loading deleted items...");
+      loadArchive().then(renderView, err => tableMessage("Could not load: " + err.message, true));
+    } else renderView();
+  }
+
+  function fillSort() {
+    const list = SORTS[state.view] || [];
+    $("sortBox").replaceChildren(...list.map(([v, t]) => el("option", { value: v, text: "Sort: " + t })));
+  }
+
+  function renderView() {
+    if (state.view === "members") return renderMembers();
+    if (state.view === "archive") return renderArchive();
+    return renderReplies();
+  }
+
+  function setHead(cols) {
+    $("tableHead").replaceChildren(el("tr", null, cols.map(c => el("th", { text: c }))));
+  }
+
+  function matchesSearch(...fields) {
+    const q = $("searchBox").value.trim().toLowerCase();
+    if (!q) return true;
+    return fields.some(f => String(f || "").toLowerCase().includes(q));
   }
 
   function renderSideCard() {
     const s = selectedOrActive();
-    $("sideCardLabel").textContent = selectedKey() === "ALL" ? "Current session" : "Selected session";
+    $("sideCardLabel").textContent = selectedKey() === "ALL" ? "Next session" : "Selected session";
+    $("btnCheckinQr").disabled = !s;
     if (!s) {
       $("sideCardBookTitle").textContent = `No ${T.label} session yet`;
       $("sideCardBookAuthor").textContent = "Click \"Add Session\" to create Session 1.";
@@ -174,75 +239,175 @@
     $("sideCardBookAuthor").textContent = s.author ? "by " + s.author : "";
     $("sideCardSession").textContent = sessionLabel(s.session);
     $("sideCardReading").textContent = readingText(s) || "Not set";
-    $("sideCardDate").textContent = formatDate(s.date) || "Date not set";
+    $("sideCardDate").textContent = (formatDate(s.date) || "Date not set") + (s.date === state.today ? " (today)" : s.date && s.date < state.today ? " (done)" : "");
     $("sideCardTime").textContent = s.time || C.DEFAULT_TIME;
     $("sideCardLocation").textContent = s.location || C.DEFAULT_LOCATION;
   }
 
-  function ratingFor(vote) {
-    const f = state.feedback.find(x => x.session === vote.session && x.userKey === vote.userKey);
-    return f ? f.rating : 0;
-  }
+  function renderReplies() {
+    setHead(["Participant", "Session", "Response", "Can't join reason", "Came", "Rating", "Comment", "Actions"]);
+    const key = selectedKey();
+    const votes = key === "ALL" ? state.votes : state.votes.filter(v => v.session === key);
+    const keys = key === "ALL" ? state.sessions.map(s => s.session) : [key];
+    const walkins = keys.flatMap(walkinsFor).map(c => ({ walkin: true, ...c, status: "", reason: "", comment: "" }));
+    let rows = votes.map(v => ({ ...v, checkin: checkinFor(v) })).concat(walkins.map(w => ({ ...w, checkin: w })));
+    rows = rows.filter(r => matchesSearch(r.user, r.memberId, r.comment, r.reason, r.status, sessionLabel(r.session)));
 
-  function renderTable(rows) {
-    const body = $("attendanceTable");
+    const num = r => sessionByKey(r.session)?.number || 0;
+    const sort = $("sortBox").value;
+    const statusOrder = { "I'll Attend": 0, "Not Sure Yet": 1, "Can't Attend": 2, "": 3 };
+    rows.sort((a, b) => {
+      if (sort === "name") return String(a.user).localeCompare(String(b.user));
+      if (sort === "status") return statusOrder[a.status] - statusOrder[b.status] || String(a.user).localeCompare(String(b.user));
+      if (sort === "came") return (b.checkin ? 1 : 0) - (a.checkin ? 1 : 0) || String(a.user).localeCompare(String(b.user));
+      if (sort === "updated") return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""));
+      return num(b) - num(a) || String(a.user).localeCompare(String(b.user));
+    });
+
     if (!rows.length) {
-      tableMessage(state.sessions.length
-        ? `No replies yet for this selection.`
-        : `No ${T.label} sessions yet. Click "Add Session" to start Session 1.`);
-      return;
+      return tableMessage(!state.sessions.length ? `No ${T.label} sessions yet. Click "Add Session" to start Session 1.`
+        : $("searchBox").value ? "No matches for your search." : "No replies yet for this selection.");
     }
-    const sorted = rows.slice().sort((a, b) =>
-      (sessionByKey(b.session)?.number || 0) - (sessionByKey(a.session)?.number || 0) ||
-      String(a.user).localeCompare(String(b.user)));
-    body.replaceChildren(...sorted.map(v => {
-      const rating = ratingFor(v);
+
+    $("tableBody").replaceChildren(...rows.map(r => {
+      const s = sessionByKey(r.session);
+      const fb = ratingFor(r);
       let badge = "badge-none";
-      if (v.status === "I'll Attend") badge = "badge-attend";
-      else if (v.status === "Can't Attend") badge = "badge-cant";
-      else if (v.status === "Not Sure Yet") badge = "badge-unsure";
+      if (r.status === "I'll Attend") badge = "badge-attend";
+      else if (r.status === "Can't Attend") badge = "badge-cant";
+      else if (r.status === "Not Sure Yet") badge = "badge-unsure";
+      const cameBtn = el("button", {
+        type: "button",
+        class: "btn-came" + (r.checkin ? " yes" : "") + (!r.checkin && r.status === "I'll Attend" && sessionHappened(s) ? " noshow" : ""),
+        title: r.checkin ? (r.checkin.method === "self" ? "Checked in by QR. Click to unmark." : "Marked by organiser. Click to unmark.") : "Click to mark as came",
+        text: r.checkin ? "✓ Came" : (r.status === "I'll Attend" && sessionHappened(s) ? "No-show" : "—"),
+        onclick: () => toggleCame(r)
+      });
       return el("tr", null,
-        el("td", null, el("strong", { text: v.user }), v.telegram ? el("span", { class: "tg-tag", title: "Checked through Telegram", text: "TG" }) : null),
-        el("td", { class: "cell-muted", text: sessionLabel(v.session) }),
-        el("td", null, el("span", { class: "badge " + badge, text: v.status })),
-        el("td", { class: "cell-reason", text: v.reason || "—" }),
-        el("td", { text: rating ? rating + " ⭐" : "—" }),
-        el("td", { class: "cell-comment", text: v.comment || "—" }),
-        el("td", null, el("div", { class: "btn-btn-group" },
-          el("button", { type: "button", class: "btn-edit", text: "Edit", onclick: () => openEdit(v.id) }),
-          el("button", { type: "button", class: "btn-delete", text: "Delete", onclick: () => deleteVote(v.id) })
+        el("td", null, el("strong", { text: r.user }),
+          r.memberId ? el("div", { class: "cell-muted", text: "ID " + r.memberId }) : null,
+          r.telegram ? el("span", { class: "tg-tag", title: "Checked through Telegram", text: "TG" }) : null),
+        el("td", { class: "cell-muted", text: sessionLabel(r.session) }),
+        el("td", null, r.walkin ? el("span", { class: "badge badge-walkin", text: "Walk-in" }) : el("span", { class: "badge " + badge, text: r.status })),
+        el("td", { class: "cell-reason", text: r.reason || "—" }),
+        el("td", null, cameBtn),
+        el("td", { title: fb && fb.comment ? "Feedback: " + fb.comment : "", text: fb ? fb.rating + " ⭐" : "—" }),
+        el("td", { class: "cell-comment", text: [r.comment, fb && fb.comment ? "⭐ " + fb.comment : ""].filter(Boolean).join(" · ") || "—" }),
+        el("td", null, r.walkin ? null : el("div", { class: "btn-btn-group" },
+          el("button", { type: "button", class: "btn-edit", text: "Edit", onclick: () => openEdit(r.id) }),
+          el("button", { type: "button", class: "btn-delete", text: "Delete", onclick: () => deleteVote(r.id) })
         ))
       );
     }));
   }
 
-  function tableMessage(text, isError) {
-    $("attendanceTable").replaceChildren(el("tr", null,
-      el("td", { colSpan: 7, class: "table-msg" + (isError ? " error" : ""), text })));
+  function memberRows() {
+    const people = new Map();
+    const keyOf = p => (p.memberId ? "id:" + p.memberId : "name:" + p.nameKey);
+    const get = p => {
+      const k = keyOf(p);
+      if (!people.has(k)) people.set(k, { name: p.user, memberId: p.memberId || "", replied: new Set(), yes: new Set(), came: new Set(), ratings: [], last: "" });
+      const m = people.get(k);
+      m.name = p.user || m.name;
+      if (p.memberId) m.memberId = p.memberId;
+      return m;
+    };
+    const dateOf = key => sessionByKey(key)?.date || "";
+    state.votes.forEach(v => { const m = get(v); m.replied.add(v.session); if (v.status === "I'll Attend") m.yes.add(v.session); if (dateOf(v.session) > m.last) m.last = dateOf(v.session); });
+    state.checkins.forEach(c => { const m = get(c); m.came.add(c.session); if (dateOf(c.session) > m.last) m.last = dateOf(c.session); });
+    state.feedback.forEach(f => { get(f).ratings.push(f.rating); });
+    const held = state.sessions.filter(sessionHappened).map(s => s.session);
+    return [...people.values()].map(m => {
+      const yesHeld = [...m.yes].filter(k => held.includes(k));
+      const showed = yesHeld.filter(k => m.came.has(k)).length;
+      return Object.assign(m, {
+        repliedN: m.replied.size, yesN: m.yes.size, cameN: m.came.size,
+        noShowN: yesHeld.length - showed,
+        rate: yesHeld.length ? showed / yesHeld.length : null,
+        avg: m.ratings.length ? m.ratings.reduce((a, b) => a + b, 0) / m.ratings.length : null,
+        streak: streak(m.came)
+      });
+    });
   }
 
-  function renderMetrics(key, rows) {
-    // In "All sessions" view the banner and splitter follow the current session.
+  // Number of most recent held sessions in a row that this person attended.
+  function streak(cameSet) {
+    const held = state.sessions.filter(sessionHappened).sort((a, b) => b.date.localeCompare(a.date));
+    let n = 0;
+    for (const s of held) { if (cameSet.has(s.session)) n++; else break; }
+    return n;
+  }
+
+  function renderMembers() {
+    setHead(["Member", "Replies", "Said yes", "Came", "No-shows", "Show-up rate", "Streak", "Avg rating given", "Last session"]);
+    let rows = memberRows().filter(m => matchesSearch(m.name, m.memberId));
+    const sort = $("sortBox").value;
+    rows.sort((a, b) => {
+      if (sort === "name") return a.name.localeCompare(b.name);
+      if (sort === "rate") return (b.rate ?? -1) - (a.rate ?? -1) || b.cameN - a.cameN;
+      if (sort === "last") return b.last.localeCompare(a.last);
+      return b.cameN - a.cameN || a.name.localeCompare(b.name);
+    });
+    if (!rows.length) return tableMessage($("searchBox").value ? "No matches for your search." : "No members yet.");
+    $("tableBody").replaceChildren(...rows.map(m => el("tr", null,
+      el("td", null, el("strong", { text: m.name }), m.memberId ? el("div", { class: "cell-muted", text: "ID " + m.memberId }) : null),
+      el("td", { text: m.repliedN }),
+      el("td", { text: m.yesN }),
+      el("td", { text: m.cameN }),
+      el("td", { class: m.noShowN ? "cell-reason" : "", text: m.noShowN }),
+      el("td", { text: m.rate == null ? "—" : Math.round(m.rate * 100) + "%" }),
+      el("td", { text: m.streak ? "🔥 " + m.streak : "—" }),
+      el("td", { text: m.avg == null ? "—" : m.avg.toFixed(1) + " ⭐" }),
+      el("td", { class: "cell-muted", text: m.last || "—" })
+    )));
+  }
+
+  function renderArchive() {
+    setHead(["When", "What", "Items", "Status", ""]);
+    if (!state.archive.length) return tableMessage("Nothing has been deleted.");
+    const names = { Sessions: "session", Votes: "reply", Feedback: "rating", Checkins: "check-in" };
+    $("tableBody").replaceChildren(...state.archive.map(b => el("tr", null,
+      el("td", { class: "cell-muted", text: new Date(b.archivedAt).toLocaleString() }),
+      el("td", { text: b.reason }),
+      el("td", { class: "cell-muted", text: Object.entries(b.counts).map(([k, n]) => `${n} ${names[k] || k}${n === 1 ? "" : "s"}`).join(", ") }),
+      el("td", { text: b.restoredAt ? "Restored" : "Deleted" }),
+      el("td", null, b.restoredAt ? null : el("button", { type: "button", class: "btn-edit", text: "Restore", onclick: () => restore(b) }))
+    )));
+  }
+
+  function tableMessage(text, isError) {
+    if (!$("tableHead").children.length) setHead([""]);
+    $("tableBody").replaceChildren(el("tr", null,
+      el("td", { colSpan: 9, class: "table-msg" + (isError ? " error" : ""), text })));
+  }
+
+  function renderMetrics() {
+    const key = selectedKey();
     const focusKey = key === "ALL" ? state.active : key;
-    const focusRows = key === "ALL" ? state.votes.filter(v => v.session === focusKey) : rows;
+    const rows = key === "ALL" ? state.votes : state.votes.filter(v => v.session === key);
     const count = status => rows.filter(v => v.status === status).length;
     $("countAttend").textContent = count("I'll Attend");
     $("countCant").textContent = count("Can't Attend");
     $("countUnsure").textContent = count("Not Sure Yet");
-    $("countTotal").textContent = rows.length;
+
+    const keys = key === "ALL" ? state.sessions.map(s => s.session) : [key];
+    const came = state.checkins.filter(c => keys.includes(c.session)).length;
+    const walk = keys.reduce((n, k) => n + walkinsFor(k).length, 0);
+    const noShow = rows.filter(v => v.status === "I'll Attend" && sessionHappened(sessionByKey(v.session)) && !checkinFor(v)).length;
+    $("countCame").textContent = came;
+    $("cameSub").textContent = `${walk} walk-in${walk === 1 ? "" : "s"} · ${noShow} no-show${noShow === 1 ? "" : "s"}`;
 
     const fb = key === "ALL" ? state.feedback : state.feedback.filter(f => f.session === key);
     if (fb.length) {
-      const avg = fb.reduce((a, f) => a + f.rating, 0) / fb.length;
-      $("avgRating").textContent = avg.toFixed(1);
+      $("avgRating").textContent = (fb.reduce((a, f) => a + f.rating, 0) / fb.length).toFixed(1);
       $("ratingCount").textContent = `${fb.length} rating${fb.length === 1 ? "" : "s"}`;
     } else {
       $("avgRating").textContent = "—";
       $("ratingCount").textContent = "no ratings yet";
     }
 
-    const attend = focusRows.filter(v => v.status === "I'll Attend").length;
-    $("totalMembers").value = attend;
+    const focusRows = state.votes.filter(v => v.session === focusKey);
+    $("totalMembers").value = focusRows.filter(v => v.status === "I'll Attend").length;
     calcPages();
     renderBanner(focusKey, focusRows);
   }
@@ -251,19 +416,25 @@
     const banner = $("statusBanner");
     const text = $("statusBannerText");
     const pct = $("statusPercentage");
-    const name = key ? sessionLabel(key) : "";
     pct.textContent = "";
-
     if (!key) {
       banner.className = "status-alert-banner banner-neutral";
       text.textContent = `ℹ️ ${T.label}: no sessions yet. Click "Add Session" to create Session 1.`;
       return;
     }
+    const s = sessionByKey(key);
+    const name = sessionLabel(key);
     const total = rows.length;
     const attend = rows.filter(v => v.status === "I'll Attend").length;
     const unsure = rows.filter(v => v.status === "Not Sure Yet").length;
-    if (total) pct.textContent = `${attend} of ${total} replies say they will attend (${Math.round(attend / total * 100)}%)`;
 
+    if (sessionHappened(s)) {
+      const came = state.checkins.filter(c => c.session === key).length;
+      banner.className = "status-alert-banner banner-neutral";
+      text.textContent = `📘 ${name} is finished: ${came} came, ${attend} had said yes.`;
+      return;
+    }
+    if (total) pct.textContent = `${attend} of ${total} replies say they will attend (${Math.round(attend / total * 100)}%)`;
     if (total < C.MIN_RESPONSES) {
       banner.className = "status-alert-banner banner-neutral";
       text.textContent = `⏳ ${name}: waiting for replies (${total} so far, status shows after ${C.MIN_RESPONSES}).`;
@@ -287,19 +458,62 @@
       : `Each member reads about ${Math.ceil(pages / members)} pages (${pages} ÷ ${members}).`;
   }
 
+  // ---------- attendance actions ----------
+  async function toggleCame(r) {
+    try {
+      await adminApi("setAttendance", r.walkin || !r.id
+        ? { session: r.session, user: r.user, memberId: r.memberId, attended: !r.checkin }
+        : { session: r.session, voteId: r.id, attended: !r.checkin });
+      await load(false);
+    } catch (err) { toast("Not changed: " + err.message, true); }
+  }
+
+  function openQr() {
+    const s = selectedOrActive();
+    if (!s) return;
+    state.qrSession = s.session;
+    const url = `${siteBase()}checkin.html?track=${TRACK}&session=${encodeURIComponent(s.session)}&code=${s.checkinCode}`;
+    $("qrTitle").textContent = `📱 Check-in: ${sessionLabel(s.session)} · ${s.title}`;
+    $("qrNote").textContent = s.date === state.today
+      ? "Show this on the screen at the session. People scan it and tap \"I'm here\"."
+      : `Self check-in only works on the session day (${s.date || "no date set"}). You can still add walk-ins here.`;
+    $("qrCode").textContent = s.checkinCode;
+    $("qrLink").href = url;
+    const box = $("qrBox");
+    box.replaceChildren();
+    if (window.QRCode) new window.QRCode(box, { text: url, width: 220, height: 220, correctLevel: window.QRCode.CorrectLevel.M });
+    else box.appendChild(el("p", { class: "login-note", text: "QR picture could not load. Share the link or the code instead." }));
+    $("walkName").value = "";
+    $("walkId").value = "";
+    showError("qrError", "");
+    openModal("qrModal");
+  }
+
+  async function addWalkin() {
+    const user = $("walkName").value.trim();
+    if (!user) return showError("qrError", "Please enter a name.");
+    await withButton("btnAddWalkin", async () => {
+      await adminApi("setAttendance", { session: state.qrSession, user, memberId: $("walkId").value.trim(), attended: true });
+      toast(`${user} marked as came.`);
+      $("walkName").value = "";
+      $("walkId").value = "";
+      $("walkName").focus();
+      await load(false);
+    }, "qrError");
+  }
+
   // ---------- sessions ----------
   function openSessionModal(s) {
     state.editSession = s ? s.session : "";
     const used = state.sessions.map(x => x.number);
-    const next = used.length ? Math.max(...used) + 1 : 1;
     $("sessionModalTitle").textContent = s ? `✏️ Edit ${sessionLabel(s.session)}` : `➕ Add ${T.label} session`;
-    $("sessNumber").value = s ? s.number : next;
+    $("sessNumber").value = s ? s.number : (used.length ? Math.max(...used) + 1 : 1);
     $("sessNumber").disabled = Boolean(s);
     $("sessTitle").value = s ? s.title : "";
     $("sessAuthor").value = s ? s.author : "";
     $("sessChapter").value = s ? s.chapter || "" : "";
     $("sessPages").value = s ? s.pages || "" : "";
-    $("sessDate").value = s && s.date ? s.date : todayIso();
+    $("sessDate").value = s && s.date ? s.date : shiftIso(state.today, 7);
     $("sessTime").value = s ? s.time || C.DEFAULT_TIME : C.DEFAULT_TIME;
     $("sessLocation").value = s ? s.location || C.DEFAULT_LOCATION : C.DEFAULT_LOCATION;
     $("broadcastRow").style.display = s ? "none" : "flex";
@@ -321,12 +535,11 @@
       time: $("sessTime").value.trim(),
       location: $("sessLocation").value.trim(),
       broadcast: !state.editSession && $("sessBroadcast").checked,
-      voteUrl: voteUrl()
+      voteUrl: siteBase()
     };
     if (!payload.title) return showError("sessionError", "Please enter the book title.");
     if (!payload.author) return showError("sessionError", "Please enter the author.");
     if (!payload.date) return showError("sessionError", "Please choose a date.");
-
     await withButton("btnSaveSession", async () => {
       const res = await adminApi("saveSession", payload);
       closeModal("sessionModal");
@@ -343,25 +556,25 @@
     const s = sessionByKey(state.editSession);
     if (!s) return;
     const n = state.votes.filter(v => v.session === s.session).length;
-    if (!confirm(`Delete ${sessionLabel(s.session)} ("${s.title}") and its ${n} replies?\n\nA copy is kept in the Archive sheet.`)) return;
+    if (!confirm(`Delete ${sessionLabel(s.session)} ("${s.title}") and its ${n} replies, check-ins and ratings?\n\nYou can restore it later from "Deleted items".`)) return;
     await withButton("btnDeleteSession", async () => {
       await adminApi("deleteSession", { session: s.session });
       closeModal("sessionModal");
       $("filterSession").value = "ALL";
       await load(false);
-      toast(`${sessionLabel(s.session)} deleted. A copy is in the Archive sheet.`);
+      toast(`${sessionLabel(s.session)} deleted. Restore it from "Deleted items" if needed.`);
     }, "sessionError");
   }
 
   // ---------- entries ----------
   function openEdit(id) {
     const v = state.votes.find(x => x.id === id);
-    if (!v) return toast("That entry is gone. Refreshing.", true), load(false);
+    if (!v) { toast("That entry is gone. Refreshing.", true); return load(false); }
     state.editId = id;
     $("editUser").value = v.user;
-    const sel = $("editSession");
-    sel.replaceChildren(...state.sessions.map(s => el("option", { value: s.session, text: `${sessionLabel(s.session)}: ${s.title}` })));
-    sel.value = v.session;
+    $("editMemberId").value = v.memberId || "";
+    $("editSession").replaceChildren(...state.sessions.map(s => el("option", { value: s.session, text: `${sessionLabel(s.session)}: ${s.title}` })));
+    $("editSession").value = v.session;
     $("editStatus").value = v.status;
     $("editReason").value = v.reason || "";
     $("editComment").value = v.comment || "";
@@ -373,6 +586,7 @@
     const payload = {
       id: state.editId,
       user: $("editUser").value.trim(),
+      memberId: $("editMemberId").value.trim(),
       session: $("editSession").value,
       status: $("editStatus").value,
       reason: $("editReason").value.trim(),
@@ -394,78 +608,130 @@
     if (!confirm(`Delete the reply from ${v.user} for ${sessionLabel(v.session)}?`)) return;
     try {
       await adminApi("deleteVote", { id });
-      toast(`Deleted ${v.user}'s reply.`);
+      toast(`Deleted ${v.user}'s reply. You can restore it from "Deleted items".`);
     } catch (err) {
       toast("Not deleted: " + err.message, true);
     }
     load(false);
   }
 
+  async function restore(b) {
+    if (!confirm(`Restore: ${b.reason}?`)) return;
+    try {
+      const res = await adminApi("restoreBatch", { batch: b.batch });
+      toast(`Restored ${res.restored} item${res.restored === 1 ? "" : "s"}` + (res.skipped ? `, skipped ${res.skipped} that already exist or whose session is gone.` : "."));
+      await load(false);
+      await loadArchive();
+      renderView();
+    } catch (err) { toast("Not restored: " + err.message, true); }
+  }
+
   async function clearHistory() {
     const word = "CLEAR " + TRACK.toUpperCase();
-    const typed = prompt(`This removes ALL ${T.label} sessions, replies and ratings.\nA copy is kept in the Archive sheet.\n\nType ${word} to continue:`);
+    const typed = prompt(`This removes ALL ${T.label} sessions, replies, check-ins and ratings.\nYou can restore them from "Deleted items".\n\nType ${word} to continue:`);
     if (typed == null) return;
     if (typed.trim() !== word) return toast("Not cleared: the text did not match.", true);
     try {
       const res = await adminApi("clearTrack", { confirm: word });
       $("filterSession").value = "ALL";
       await load(false);
-      toast(`Cleared ${res.removed.Sessions} sessions and ${res.removed.Votes} replies. Copies are in the Archive sheet.`);
+      toast(`Cleared ${res.removed.Sessions} sessions and ${res.removed.Votes} replies. Restore from "Deleted items" if needed.`);
     } catch (err) {
       toast("Not cleared: " + err.message, true);
     }
   }
 
-  // ---------- export / link ----------
-  function exportCsv() {
-    const key = selectedKey();
-    const rows = (key === "ALL" ? state.votes : state.votes.filter(v => v.session === key)).slice()
-      .sort((a, b) => (sessionByKey(a.session)?.number || 0) - (sessionByKey(b.session)?.number || 0));
-    const header = ["Track", "Session", "Book", "Session date", "Participant", "Response", "Reason", "Rating for this session", "Comment", "Last updated"];
-    const lines = [header.map(csvCell).join(",")];
-    rows.forEach(v => {
-      const s = sessionByKey(v.session) || {};
-      lines.push([T.label, sessionLabel(v.session), s.title || "", s.date || "", v.user, v.status, v.reason || "",
-                  ratingFor(v) || "", v.comment || "", v.updatedAt || ""].map(csvCell).join(","));
-    });
-    // The BOM lets Excel show Khmer names correctly.
-    const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-    const a = el("a", { href: URL.createObjectURL(blob), download: `CamTech_${TRACK}_bookclub_${key === "ALL" ? "all" : sessionLabel(key).replace(/\s+/g, "")}_${todayIso()}.csv` });
+  // ---------- export ----------
+  function download(name, rows) {
+    const blob = new Blob(["\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = el("a", { href: URL.createObjectURL(blob), download: name });
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
-  function voteUrl() {
-    const base = location.href.split(/[?#]/)[0];
-    return base.substring(0, base.lastIndexOf("/") + 1) + "?track=" + TRACK;
+  function exportCsv() {
+    const key = selectedKey();
+    const votes = (key === "ALL" ? state.votes : state.votes.filter(v => v.session === key));
+    const keys = key === "ALL" ? state.sessions.map(s => s.session) : [key];
+    const rows = votes.map(v => ({ ...v, checkin: checkinFor(v) }))
+      .concat(keys.flatMap(walkinsFor).map(c => ({ ...c, walkin: true, status: "Walk-in", checkin: c })))
+      .sort((a, b) => (sessionByKey(a.session)?.number || 0) - (sessionByKey(b.session)?.number || 0));
+    const out = [["Track", "Session", "Book", "Session date", "Participant", "ID", "Response", "Reason", "Came", "Check-in method", "Rating", "Feedback comment", "Reply comment", "Last updated"]];
+    rows.forEach(v => {
+      const s = sessionByKey(v.session) || {};
+      const fb = ratingFor(v);
+      out.push([T.label, sessionLabel(v.session), s.title || "", s.date || "", v.user, v.memberId || "", v.status, v.reason || "",
+                v.checkin ? "Yes" : "No", v.checkin ? v.checkin.method : "", fb ? fb.rating : "", fb ? fb.comment : "", v.comment || "", v.updatedAt || v.createdAt || ""]);
+    });
+    download(`CamTech_${TRACK}_bookclub_${key === "ALL" ? "all" : sessionLabel(key).replace(/\s+/g, "")}_${state.today}.csv`, out);
   }
 
-  function copyVoteLink() {
-    const url = voteUrl();
-    const btn = $("copyVoteLinkBtn");
-    const done = () => { const o = btn.textContent; btn.textContent = "✅ Link copied!"; setTimeout(() => { btn.textContent = o; }, 2000); };
-    if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => prompt("Copy this voting link:", url));
-    else prompt("Copy this voting link:", url);
+  function openReport() {
+    const dates = state.sessions.map(s => s.date).filter(Boolean).sort();
+    $("repFrom").value = dates[0] || shiftIso(state.today, -120);
+    $("repTo").value = state.today;
+    showError("reportError", "");
+    openModal("reportModal");
   }
 
-  // ---------- ui helpers ----------
+  function exportReport(kind) {
+    const from = $("repFrom").value, to = $("repTo").value;
+    if (!from || !to || from > to) return showError("reportError", "Please choose a valid date range.");
+    const inRange = state.sessions.filter(s => s.date && s.date >= from && s.date <= to)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (!inRange.length) return showError("reportError", "No sessions in that date range.");
+    const keys = inRange.map(s => s.session);
+    if (kind === "sessions") {
+      const out = [["Session", "Date", "Book", "Author", "Replies", "Said yes", "Can't", "Not sure", "Came", "Said yes and came", "No-shows", "Walk-ins", "Ratings", "Avg rating"]];
+      inRange.forEach(s => {
+        const v = state.votes.filter(x => x.session === s.session);
+        const yes = v.filter(x => x.status === "I'll Attend");
+        const yesCame = yes.filter(checkinFor).length;
+        const fb = state.feedback.filter(f => f.session === s.session);
+        out.push([sessionLabel(s.session), s.date, s.title, s.author, v.length, yes.length,
+          v.filter(x => x.status === "Can't Attend").length, v.filter(x => x.status === "Not Sure Yet").length,
+          state.checkins.filter(c => c.session === s.session).length, yesCame,
+          sessionHappened(s) ? yes.length - yesCame : "", walkinsFor(s.session).length,
+          fb.length, fb.length ? (fb.reduce((a, f) => a + f.rating, 0) / fb.length).toFixed(2) : ""]);
+      });
+      const allCame = state.checkins.filter(c => keys.includes(c.session)).length;
+      out.push([], ["Total", `${from} to ${to}`, `${inRange.length} sessions`, "", "", "", "", "", allCame]);
+      download(`CamTech_${TRACK}_sessions_${from}_to_${to}.csv`, out);
+    } else {
+      const saved = { votes: state.votes, checkins: state.checkins, feedback: state.feedback };
+      state.votes = saved.votes.filter(x => keys.includes(x.session));
+      state.checkins = saved.checkins.filter(x => keys.includes(x.session));
+      state.feedback = saved.feedback.filter(x => keys.includes(x.session));
+      const members = memberRows().sort((a, b) => b.cameN - a.cameN || a.name.localeCompare(b.name));
+      Object.assign(state, saved);
+      const out = [["Member", "ID", "Replies", "Said yes", "Came", "No-shows", "Show-up rate", "Avg rating given", "Last session"]];
+      members.forEach(m => out.push([m.name, m.memberId, m.repliedN, m.yesN, m.cameN, m.noShowN,
+        m.rate == null ? "" : Math.round(m.rate * 100) + "%", m.avg == null ? "" : m.avg.toFixed(1), m.last]));
+      download(`CamTech_${TRACK}_members_${from}_to_${to}.csv`, out);
+    }
+    closeModal("reportModal");
+  }
+
+  // ---------- small ui helpers ----------
+  function copyLink(btn, url) {
+    const done = () => { const o = btn.textContent; btn.textContent = "✅ Copied!"; setTimeout(() => { btn.textContent = o; }, 2000); };
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => prompt("Copy this link:", url));
+    else prompt("Copy this link:", url);
+  }
+
   async function withButton(btnId, fn, errorBoxId) {
     const btn = $(btnId);
     btn.disabled = true;
     showError(errorBoxId, "");
     try { await fn(); }
-    catch (err) {
-      if (err.code !== "unauthorized" && err.code !== "locked") showError(errorBoxId, err.message);
-    }
+    catch (err) { if (err.code !== "unauthorized" && err.code !== "locked") showError(errorBoxId, err.message); }
     finally { btn.disabled = false; }
   }
   function showError(id, msg) { const b = $(id); b.textContent = msg; b.style.display = msg ? "block" : "none"; }
   function openModal(id) { $(id).style.display = "flex"; }
   function closeModal(id) { $(id).style.display = "none"; }
-  function hideModal(id) { $(id).style.display = "none"; }
-  function closeAllModals() { ["editModal", "sessionModal"].forEach(closeModal); }
-  function anyModalOpen() { return ["editModal", "sessionModal", "loginModal"].some(id => $(id).style.display === "flex"); }
+  function anyModalOpen() { return ["editModal", "sessionModal", "loginModal", "qrModal", "reportModal"].some(id => $(id).style.display === "flex"); }
   let toastTimer;
   function toast(msg, isError) {
     const t = $("toast");
@@ -473,6 +739,6 @@
     t.className = "toast" + (isError ? " error" : "");
     t.style.display = "block";
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.style.display = "none"; }, 4000);
+    toastTimer = setTimeout(() => { t.style.display = "none"; }, 4500);
   }
 })();

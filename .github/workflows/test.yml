@@ -1,0 +1,28 @@
+name: checks
+on:
+  push:
+  pull_request:
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+  config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run check-config
+      - name: Check every page and script is present
+        run: |
+          for f in index.html feedback.html checkin.html dashboard.html staff.html student-dashboard.html staff-dashboard.html admin.html \
+                   config.js common.js i18n.js public.js rsvp.js feedback.js checkin.js dashboard.js rsvp.css dashboard.css; do
+            test -f "$f" || { echo "Missing $f"; exit 1; }
+          done
+          node -e "JSON.parse(require('fs').readFileSync('vercel.json','utf8'))"

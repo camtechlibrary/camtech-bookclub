@@ -7,15 +7,13 @@
     <title>CamTech Library System - Reading Dashboard</title>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="dashboard.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
     <script src="config.js"></script>
     <script src="common.js"></script>
 </head>
 <body>
     <div class="top-navbar">
-        <div class="nav-brand">
-            <img src="camtech_logo.png" alt="CamTech Logo" class="nav-logo" onerror="this.style.display='none'">
-            <span>CAMTECH LIBRARY SYSTEM</span>
-        </div>
+        <div class="nav-brand"><span>CAMTECH LIBRARY SYSTEM</span></div>
         <div class="nav-dash-switcher" aria-label="Switch dashboard">
             <a href="dashboard.html?track=student" class="dash-switch-link" data-track="student">🎓 Student Dashboard</a>
             <a href="dashboard.html?track=staff" class="dash-switch-link" data-track="staff">👔 Staff Dashboard</a>
@@ -37,10 +35,11 @@
             <div>
                 <div class="track-badge-row">
                     <span class="track-badge" id="trackBadge"></span>
-                    <button type="button" class="btn-copy-link" id="copyVoteLinkBtn">🔗 Copy Vote Link</button>
+                    <button type="button" class="btn-copy-link" id="copyVoteLinkBtn">🔗 Copy vote link</button>
+                    <button type="button" class="btn-copy-link" id="copyFeedbackLinkBtn">⭐ Copy feedback link</button>
                 </div>
                 <h1 class="page-title" id="pageTitle">Reading Attendance</h1>
-                <div class="page-subtext" id="pageSubtext">Session management &amp; participant feedback</div>
+                <div class="page-subtext">RSVP, check-in, feedback and history</div>
             </div>
 
             <div class="week-selector-card">
@@ -50,10 +49,10 @@
             </div>
 
             <div class="metrics-grid">
-                <div class="metric-card confirmed"><div class="metric-label">Confirmed</div><div class="metric-value" id="countAttend">0</div></div>
+                <div class="metric-card confirmed"><div class="metric-label">Said yes</div><div class="metric-value" id="countAttend">0</div></div>
                 <div class="metric-card cant"><div class="metric-label">Unable</div><div class="metric-value" id="countCant">0</div></div>
                 <div class="metric-card unsure"><div class="metric-label">Not Sure</div><div class="metric-value" id="countUnsure">0</div></div>
-                <div class="metric-card no-response"><div class="metric-label">Replies</div><div class="metric-value" id="countTotal">0</div></div>
+                <div class="metric-card came"><div class="metric-label">Came</div><div class="metric-value" id="countCame">0</div><div class="metric-sub" id="cameSub"></div></div>
                 <div class="metric-card rating"><div class="metric-label">Avg Rating</div><div class="metric-value" id="avgRating">—</div><div class="metric-sub" id="ratingCount"></div></div>
             </div>
         </div>
@@ -72,6 +71,7 @@
                     <div class="meta-item">📆 <span id="sideCardDate">—</span></div>
                     <div class="meta-item">🕒 <span id="sideCardTime">—</span></div>
                     <div class="meta-item">📍 <span id="sideCardLocation">—</span></div>
+                    <button type="button" class="btn-action btn-primary btn-block" id="btnCheckinQr">📱 Check-in QR &amp; walk-ins</button>
                 </div>
 
                 <div class="side-card tool">
@@ -79,7 +79,7 @@
                     <div class="tool-input-group">
                         <label for="totalPages">Total book pages:</label>
                         <input type="number" id="totalPages" value="200" min="0">
-                        <label for="totalMembers">Members joining (filled from "Confirmed"):</label>
+                        <label for="totalMembers">Members joining (filled from "Said yes"):</label>
                         <input type="number" id="totalMembers" value="0" min="0">
                     </div>
                     <div class="calc-result" id="pageResult">No confirmed members yet.</div>
@@ -87,22 +87,22 @@
             </div>
 
             <div>
+                <div class="view-bar">
+                    <div class="view-tabs" role="tablist">
+                        <button type="button" class="view-tab active" data-view="replies" role="tab">Replies</button>
+                        <button type="button" class="view-tab" data-view="members" role="tab">Members</button>
+                        <button type="button" class="view-tab" data-view="archive" role="tab">Deleted items</button>
+                    </div>
+                    <div class="view-tools" id="viewTools">
+                        <input type="search" id="searchBox" placeholder="Search name, ID, comment...">
+                        <select id="sortBox" aria-label="Sort"></select>
+                    </div>
+                </div>
+
                 <div class="table-card">
                     <table>
-                        <thead>
-                            <tr>
-                                <th>Participant</th>
-                                <th>Session</th>
-                                <th>Response</th>
-                                <th>Can't Join Reason</th>
-                                <th title="Rating this person gave to this session">Rating</th>
-                                <th>Comment</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="attendanceTable">
-                            <tr><td colspan="7" class="table-msg">Loading...</td></tr>
-                        </tbody>
+                        <thead id="tableHead"></thead>
+                        <tbody id="tableBody"><tr><td class="table-msg">Loading...</td></tr></tbody>
                     </table>
                 </div>
 
@@ -110,7 +110,8 @@
                     <div class="actions-footer-buttons">
                         <button type="button" class="btn-action btn-primary" id="btnRefresh">Refresh Data</button>
                         <button type="button" class="btn-action btn-secondary" id="btnCsv">Download CSV</button>
-                        <button type="button" class="btn-action btn-secondary" onclick="window.print()">Print Report</button>
+                        <button type="button" class="btn-action btn-secondary" id="btnReport">📊 Semester report</button>
+                        <button type="button" class="btn-action btn-secondary" onclick="window.print()">Print</button>
                         <button type="button" class="btn-action btn-danger" id="btnClear">🗑️ Clear History</button>
                     </div>
                     <div id="syncStatus" style="font-size: 11px; color: #8C8275;"></div>
@@ -123,7 +124,8 @@
     <div class="modal-overlay login-overlay" id="loginModal">
         <form class="modal-card" id="loginForm">
             <div class="modal-title">Organiser login</div>
-            <p class="login-note">This dashboard can change and delete attendance records. Enter the organiser password set in the Apps Script (ADMIN_KEY).</p>
+            <p class="login-note">This dashboard can change and delete attendance records. Enter the organiser password (ADMIN_KEY in the Apps Script).</p>
+            <input type="text" name="username" value="organiser" autocomplete="username" hidden>
             <div class="modal-field">
                 <label for="adminKey">Password</label>
                 <input type="password" id="adminKey" autocomplete="current-password" required>
@@ -140,7 +142,10 @@
     <div class="modal-overlay" id="editModal">
         <div class="modal-card">
             <div class="modal-title">Edit entry</div>
-            <div class="modal-field"><label for="editUser">Participant name</label><input type="text" id="editUser" maxlength="80"></div>
+            <div class="modal-row-2col">
+                <div class="modal-field"><label for="editUser">Participant name</label><input type="text" id="editUser" maxlength="80"></div>
+                <div class="modal-field"><label for="editMemberId">ID</label><input type="text" id="editMemberId" maxlength="30"></div>
+            </div>
             <div class="modal-field"><label for="editSession">Session</label><select id="editSession"></select></div>
             <div class="modal-field">
                 <label for="editStatus">Response</label>
@@ -183,6 +188,46 @@
                 <span class="spacer"></span>
                 <button type="button" class="btn-action btn-secondary" data-close="sessionModal">Cancel</button>
                 <button type="button" class="btn-action btn-primary" id="btnSaveSession">Save session</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CHECK-IN QR -->
+    <div class="modal-overlay" id="qrModal">
+        <div class="modal-card qr-card">
+            <div class="modal-title" id="qrTitle">Check-in</div>
+            <p class="login-note" id="qrNote">Show this on the screen at the session. People scan it and tap "I'm here".</p>
+            <div id="qrBox" class="qr-box"></div>
+            <div class="qr-code-text">Code: <strong id="qrCode">------</strong></div>
+            <div class="qr-link"><a id="qrLink" target="_blank" rel="noopener">Open check-in page</a> · <button type="button" class="btn-link" id="btnCopyQrLink">Copy link</button></div>
+            <hr>
+            <div class="card-label">Add a walk-in (came without a reply)</div>
+            <div class="modal-row-2col">
+                <div class="modal-field"><label for="walkName">Name</label><input type="text" id="walkName" maxlength="80"></div>
+                <div class="modal-field"><label for="walkId">ID (optional)</label><input type="text" id="walkId" maxlength="30"></div>
+            </div>
+            <div class="modal-error" id="qrError"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn-action btn-secondary" data-close="qrModal">Close</button>
+                <button type="button" class="btn-action btn-primary" id="btnAddWalkin">Mark as came</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- REPORT -->
+    <div class="modal-overlay" id="reportModal">
+        <div class="modal-card">
+            <div class="modal-title">📊 Semester report</div>
+            <p class="login-note">One row per session in the date range: replies, who came, no-shows, walk-ins and ratings. Opens in Excel or Google Sheets.</p>
+            <div class="modal-row-2col">
+                <div class="modal-field"><label for="repFrom">From</label><input type="date" id="repFrom"></div>
+                <div class="modal-field"><label for="repTo">To</label><input type="date" id="repTo"></div>
+            </div>
+            <div class="modal-error" id="reportError"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn-action btn-secondary" data-close="reportModal">Cancel</button>
+                <button type="button" class="btn-action btn-secondary" id="btnReportMembers">Download member summary</button>
+                <button type="button" class="btn-action btn-primary" id="btnReportSessions">Download session summary</button>
             </div>
         </div>
     </div>

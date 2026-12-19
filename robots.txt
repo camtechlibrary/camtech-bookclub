@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /dashboard.html
+Disallow: /student-dashboard.html
+Disallow: /staff-dashboard.html
+Disallow: /admin.html
+Disallow: /checkin.html

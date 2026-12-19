@@ -1,0 +1,9 @@
+{
+  "name": "camtech-bookclub",
+  "private": true,
+  "description": "CamTech Library Book Club attendance (RSVP, check-in, feedback)",
+  "scripts": {
+    "test": "node tests/backend.test.js",
+    "check-config": "node tests/check-config.js"
+  }
+}

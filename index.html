@@ -4,19 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CamTech Book Club - Reading RSVP</title>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="rsvp.css">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script src="config.js"></script>
+    <script src="i18n.js"></script>
     <script src="common.js"></script>
 </head>
 <body>
     <div class="app-container">
         <div class="brand-header">
-            <img src="camtech_logo.png" alt="CamTech Logo" class="header-logo" onerror="this.style.display='none'">
-            <div class="brand-title">CamTech Library Book Club</div>
+            <div class="brand-title" data-i18n="brand">CamTech Library Book Club</div>
             <div class="page-heading" id="pageHeading">Reading &amp; Discussion</div>
             <div class="section-pill" id="sectionPill"></div>
+            <div id="langSlot"></div>
         </div>
 
         <div class="form-content">
@@ -26,14 +27,20 @@
             </div>
 
             <div class="form-group">
-                <label class="form-label" for="sessionSelect">Select Session</label>
+                <label class="form-label" for="memberId"><span data-i18n="memberId">Student / Staff ID</span> <span class="optional" data-i18n="optional">(optional)</span></label>
+                <input type="text" id="memberId" class="form-input" maxlength="30" autocomplete="off">
+                <div class="hint" data-i18n="idHint"></div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="sessionSelect" data-i18n="selectSession">Select Session</label>
                 <select id="sessionSelect" class="form-select" disabled>
-                    <option value="">Loading sessions...</option>
+                    <option value="" data-i18n="loadingSessions">Loading sessions...</option>
                 </select>
             </div>
 
             <div class="session-info-card">
-                <div class="session-book-title" id="bookTitle">Loading book details...</div>
+                <div class="session-book-title" id="bookTitle" data-i18n="loadingBook">Loading book details...</div>
                 <div class="session-book-author" id="bookAuthor"></div>
                 <div class="session-meta-row" id="readingRow" hidden>📖 <span id="readingText"></span></div>
                 <div class="session-meta-row" id="dateRow" hidden>📅 <span id="sessionDate"></span></div>
@@ -43,42 +50,33 @@
 
             <div id="loadError" class="status-msg status-error"></div>
 
-            <label class="form-label">Will you join us?</label>
+            <label class="form-label" data-i18n="willYouJoin">Will you join us?</label>
             <div class="vote-options">
-                <button type="button" class="btn-vote btn-attend" data-status="I'll Attend" disabled>✅ I'll Attend</button>
-                <button type="button" class="btn-vote btn-cant" id="btnCant" disabled>❌ Can't Attend</button>
-                <button type="button" class="btn-vote btn-unsure" data-status="Not Sure Yet" disabled>🤔 Not Sure Yet</button>
+                <button type="button" class="btn-vote btn-attend" data-status="I'll Attend" data-i18n="attend" disabled>✅ I'll Attend</button>
+                <button type="button" class="btn-vote btn-cant" id="btnCant" data-i18n="cant" disabled>❌ Can't Attend</button>
+                <button type="button" class="btn-vote btn-unsure" data-status="Not Sure Yet" data-i18n="unsure" disabled>🤔 Not Sure Yet</button>
             </div>
 
             <div class="conditional-box" id="cantReasonBox">
-                <label class="form-label" for="cantReason">Reason for missing the session</label>
-                <input type="text" id="cantReason" class="form-input" maxlength="300" placeholder="e.g. Class conflict, exam...">
-                <button type="button" class="btn-vote btn-cant" data-status="Can't Attend" disabled>Confirm "Can't Attend"</button>
+                <label class="form-label" for="cantReason" data-i18n="reasonLabel">Reason for missing the session</label>
+                <input type="text" id="cantReason" class="form-input" maxlength="300" data-i18n-ph="reasonPh">
+                <button type="button" class="btn-vote btn-cant" data-status="Can't Attend" data-i18n="confirmCant" disabled>Confirm</button>
             </div>
 
-            <div class="conditional-box" id="feedbackBox" style="display:flex;">
-                <label class="form-label">Feedback <span class="optional">(optional)</span></label>
-                <div class="feedback-row" id="ratingRow">
-                    <select id="ratedSession" class="form-select" aria-label="Session to rate"></select>
-                    <select id="userRating" class="form-select" aria-label="Rating">
-                        <option value="">No rating</option>
-                        <option value="5">5 ⭐ Excellent</option>
-                        <option value="4">4 ⭐ Very good</option>
-                        <option value="3">3 ⭐ Good</option>
-                        <option value="2">2 ⭐ Average</option>
-                        <option value="1">1 ⭐ Needs work</option>
-                    </select>
-                </div>
-                <div class="hint" id="ratingHint">Pick an earlier session, then give it a rating.</div>
-                <input type="text" id="userComment" class="form-input" maxlength="500" placeholder="Comments or book recommendations...">
+            <div class="form-group">
+                <label class="form-label" for="userComment"><span data-i18n="commentLabel">Comments</span> <span class="optional" data-i18n="optional">(optional)</span></label>
+                <input type="text" id="userComment" class="form-input" maxlength="500" data-i18n-ph="commentPh">
             </div>
 
             <div id="statusAlert" class="status-msg" role="status" aria-live="polite"></div>
+
+            <a class="page-link" id="rateLink" href="feedback.html" data-i18n="rateLink">⭐ Rate a session</a>
         </div>
 
         <div class="footer-credit">CamTech University • Library Services</div>
     </div>
 
+    <script src="public.js"></script>
     <script src="rsvp.js"></script>
 </body>
 </html>

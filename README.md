@@ -1,92 +1,97 @@
-# CamTech Book Club: Attendance System v2
+# CamTech Book Club: Attendance System v3
 
-This folder has two parts:
+The website (on Vercel) plus a Google Apps Script backend that saves everything to one Google Sheet.
 
-- `site/`: the web pages. Put these on GitHub Pages (or wherever the old pages were).
-- `apps-script/Code.gs`: the backend that saves to Google Sheets.
+## Links
 
-## Pages
-
-| Page | What it is |
+| Who | Link |
 |---|---|
-| `index.html?track=student` | Student RSVP form (also the default for `index.html`) |
-| `index.html?track=staff` | Staff RSVP form |
-| `dashboard.html?track=student` / `?track=staff` | Organiser dashboard (needs the password) |
-| `staff.html`, `student-dashboard.html`, `staff-dashboard.html`, `admin.html` | Old links. They now forward to the new pages, so links already shared still work. |
+| Students: reply (RSVP) | `https://camtech-bookclub.vercel.app/` |
+| Staff: reply (RSVP) | `https://camtech-bookclub.vercel.app/?track=staff` (old link `staff.html` still works) |
+| Rate a session | `https://camtech-bookclub.vercel.app/feedback.html?track=student` (or `track=staff`) |
+| Check in at the session | QR code from the dashboard (`checkin.html?...`) |
+| Organisers | `https://camtech-bookclub.vercel.app/dashboard.html` (old links still work) |
 
-`admin_OLD.html` has been removed.
+## What it does
 
-## Setup (about 15 minutes)
+- **RSVP:** people say if they will come. Only upcoming sessions are open. One answer per person per session; a new answer replaces the old one.
+- **Check-in:** at the session, open **Check-in QR & walk-ins** on the dashboard and show the QR. People scan it and tap "I'm here". It only works on the session day and needs the 6-digit code in the QR. Organisers can also tick "Came" in the table or add walk-ins.
+- **Feedback:** a separate page to rate a session (1–5 stars + comment) on the day or after.
+- **Dashboard:** replies, who came, no-shows, walk-ins, ratings; search and sort; a **Members** view with show-up rate and streak; **Deleted items** with Restore; CSV export; **Semester report** (per session or per member, for a date range).
+- **English / Khmer** switch on the RSVP, feedback and check-in pages.
+- **Student/Staff ID** (optional) keeps two people with the same name apart.
+- **Telegram (optional):** announcement when a session is created, a reminder the day before, and a "please rate" message the day after.
 
-**1. Add the new backend to your Google Sheet**
+## Files
 
-1. Open the Google Sheet. Go to **Extensions → Apps Script**.
-2. Make a copy of the old code first (paste it into a text file), in case you need it again.
-3. Replace everything in `Code.gs` with the new `apps-script/Code.gs`. Click **Save**.
-   - Do **not** change the old deployment yet. It keeps serving the old pages until step 4.
-
-**2. Set the password and options**
-
-Go to **Project Settings (gear icon) → Script Properties → Add script property**:
-
-| Property | Value |
+| File | What it is |
 |---|---|
-| `ADMIN_KEY` | **Required.** A long password for organisers (12+ characters). |
-| `TELEGRAM_BOT_TOKEN` | Optional. Your bot token from @BotFather. Turns on announcements and checks Telegram users. |
-| `TELEGRAM_CHAT_STUDENT` | Optional. Chat or group ID for student announcements. |
-| `TELEGRAM_CHAT_STAFF` | Optional. Chat or group ID for staff announcements. |
-| `OLD_SCRIPT_URL` | Optional. The old `/exec` link, only to copy old data across (step 3). |
+| `index.html`, `rsvp.js` | RSVP page (both tracks) |
+| `feedback.html`, `feedback.js` | Feedback page |
+| `checkin.html`, `checkin.js` | Check-in page |
+| `dashboard.html`, `dashboard.js` | Organiser dashboard |
+| `config.js` | **Settings, including the backend link** |
+| `common.js`, `public.js`, `i18n.js`, `*.css` | Shared code, translations and styles |
+| `staff.html`, `student-dashboard.html`, `staff-dashboard.html`, `admin.html` | Old links that forward to the new pages |
+| `apps-script/Code.gs` | The backend. Not served by Vercel (see `.vercelignore`) |
+| `tests/` | Backend tests and the config check. Run `npm test` |
+| `vercel.json`, `robots.txt` | Security headers; keeps the dashboard out of search engines |
 
-**3. Create the sheets and copy old data**
+## Backend setup (first time, Fedora terminal)
 
-1. In the editor, choose the function `setup` and click **Run**. Allow the permissions it asks for.
-   This adds four tabs: `Sessions`, `Votes`, `Feedback`, `Archive`. Your old tabs are not touched.
-2. To keep old records: set `OLD_SCRIPT_URL`, choose `importFromOldApi`, and click **Run**.
-   The log shows how many sessions and replies were copied.
-   - If someone answered more than once, only their last answer is kept.
-   - Old ratings were labelled "rate past session", so each one is saved under the session **before** the one it was sent with.
-   - Old sessions made in `admin.html` (named just "Session 3" with no Student/Staff label) are skipped, because they never showed on the RSVP pages.
+```bash
+alias clasp='npx -y @google/clasp@2.4.2'
+clasp login
+mkdir -p ~/bookclub-script && cd ~/bookclub-script
+clasp create --type sheets --title "CamTech Book Club Attendance" --rootDir .
+cp ~/Downloads/camtech-bookclub/apps-script/Code.gs Code.js
+python3 -c "
+import json; m=json.load(open('appsscript.json'))
+m['webapp']={'executeAs':'USER_DEPLOYING','access':'ANYONE_ANONYMOUS'}
+m['runtimeVersion']='V8'; m['timeZone']='Asia/Phnom_Penh'
+json.dump(m,open('appsscript.json','w'),indent=2)"
+clasp push -f
+clasp open
+```
 
-**4. Deploy**
+In the browser that opens:
 
-1. Click **Deploy → New deployment → Web app**.
-   - Execute as: **Me**
-   - Who has access: **Anyone**
-2. Copy the new `/exec` link.
-3. Open `site/config.js` and paste the link into `SCRIPT_URL`.
-4. Upload everything in `site/` to the website, replacing the old files.
-5. Open `dashboard.html`, log in with `ADMIN_KEY`, and add a test session. Then vote once on `index.html` to check it works.
+1. **Project Settings → Script Properties**, add:
+   - `ADMIN_KEY`: organiser password (12+ characters). It also makes the check-in codes, so changing it changes the codes.
+   - `SITE_URL`: `https://camtech-bookclub.vercel.app/`
+   - Optional: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_STUDENT`, `TELEGRAM_CHAT_STAFF`
+2. In the editor, run **`setup`** and allow the permissions.
+3. Optional, for Telegram reminders: run **`installReminderTrigger`** once.
 
-When everything works, you can archive the old deployment (**Deploy → Manage deployments**).
+Then deploy and connect the website:
 
-## What changed
+```bash
+clasp deploy -d "bookclub"
+clasp deployments            # copy the AKfycb... ID of the new deployment
+DEPLOY_ID="AKfycb...";  NEW_URL="https://script.google.com/macros/s/$DEPLOY_ID/exec"
+curl -sL "$NEW_URL?action=health"; echo      # {"ok":true,"version":3}
 
-**Security**
-- The dashboard needs a password. The server checks it for every change, so copying the script link no longer lets anyone edit or delete.
-- After 10 wrong passwords in 10 minutes, logins stop for 10 minutes. (Someone could use this to lock you out for a while, but they still cannot change data.)
-- Names, reasons and comments are always shown as plain text, so code typed into the form cannot run on the dashboard.
-- The public link only returns session details (book, date, place). Names and reasons are only sent to a logged-in organiser.
-- Everything is stored as plain text in the sheet, so a name like `=IMPORTXML(...)` is never run as a formula. The CSV is protected the same way for Excel.
-- If `TELEGRAM_BOT_TOKEN` is set, Telegram users are checked with Telegram's signature, so their identity cannot be faked.
+cd ~/Downloads/camtech-bookclub
+sed -i -E "s#SCRIPT_URL: \"[^\"]*\"#SCRIPT_URL: \"$NEW_URL\"#" config.js
+npm run check-config
+git commit -am "Set Apps Script link" && git push
+```
 
-**Correct data**
-- Each reply has its own ID. Edit and delete use the ID, so they always affect the right person, even if rows move.
-- One answer per person per session. A new answer replaces the old one. People are matched by Telegram account when available, otherwise by name (ignoring capitals and extra spaces).
-- Ratings are saved under the session being rated, not the current one.
-- "Saved" only shows after the server confirms it. Errors are shown in plain words.
-- "Clear history" now removes sessions, replies and ratings for that track, so it really starts again at Session 1. It asks you to type `CLEAR STUDENT` or `CLEAR STAFF` first.
-- Deleted rows are copied to the `Archive` tab first, so nothing is lost by mistake.
-- The banner no longer says "canceled" after one reply. It waits for 5 replies. Then it says **confirmed**, **not confirmed yet** (it depends on the "Not Sure" replies), or **low turnout**. You can change these numbers in `config.js`.
-- The "Continue chapter" and "Continue page" fields are now saved and shown on the RSVP page.
+## Updating the backend later (keeps the same link)
 
-**Easier to maintain**
-- One RSVP page and one dashboard serve both tracks, instead of four copies.
-- Times, places, colours and limits are set in one file: `config.js`.
-- The dashboard refreshes every 30 seconds (it was 10), and pauses while a pop-up is open or the tab is hidden.
-- New: average rating per session, a Delete session button, a "TG" tag on Telegram-checked replies, and a CSV export that includes the book and date.
+```bash
+cd ~/bookclub-script
+cp ~/Downloads/camtech-bookclub/apps-script/Code.gs Code.js
+clasp push -f
+clasp deploy -i "$DEPLOY_ID" -d "update"     # same ID, so config.js does not change
+```
+
+After updating from v2, run **`setup`** once in the editor. It adds the new `Checkins` sheet and the new columns. Old data is kept.
 
 ## Notes
 
-- `camtech_logo.png` was not in the zip. Add it to `site/` if you want the logo shown.
-- The organiser password is stored in the browser only for the current tab, unless "Remember on this device" is ticked. Don't tick it on shared computers.
-- To change the password, change `ADMIN_KEY` in Script Properties. Everyone gets logged out and must log in with the new one.
+- **The GitHub "config" check fails while `SCRIPT_URL` is empty.** That is on purpose, so you notice before students do.
+- The organiser password is kept only for the browser tab, unless "Remember on this device" is ticked. Don't tick it on shared computers.
+- 30 wrong passwords in 10 minutes pause logins for 10 minutes. Data is never at risk.
+- Everything deleted goes to the `Archive` sheet first and can be restored from **Deleted items**.
+- To add a logo, put `camtech_logo.png` in the repo and add an `<img>` to the page headers.

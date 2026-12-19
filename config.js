@@ -1,6 +1,7 @@
 // CamTech Book Club - settings shared by every page.
-// After you deploy the new Apps Script, paste its /exec link below.
 window.BOOKCLUB_CONFIG = {
+  // Paste the /exec link of your deployed Apps Script here (Deploy > Manage deployments).
+  // The GitHub check "config" fails while this is empty, so you will notice before students do.
   SCRIPT_URL: "",
 
   DEFAULT_TRACK: "student",
@@ -20,6 +21,7 @@ window.BOOKCLUB_CONFIG = {
       section: "Student Section",
       nameLabel: "Student Full Name",
       namePlaceholder: "e.g. Sokha Chan",
+      km: { label: "ការអានរបស់និស្សិត", section: "ផ្នែកនិស្សិត", nameLabel: "ឈ្មោះពេញរបស់និស្សិត" },
       colors: { primary: "#183B70", hover: "#234E8C", light: "#EBF2FA", accent: "#C0D6F0" }
     },
     staff: {
@@ -28,6 +30,7 @@ window.BOOKCLUB_CONFIG = {
       section: "Staff & Faculty Section",
       nameLabel: "Staff / Faculty Full Name",
       namePlaceholder: "e.g. Dr. Dara Sok",
+      km: { label: "ការអានរបស់បុគ្គលិក", section: "ផ្នែកបុគ្គលិក និងសាស្ត្រាចារ្យ", nameLabel: "ឈ្មោះពេញរបស់បុគ្គលិក / សាស្ត្រាចារ្យ" },
       colors: { primary: "#1B5E4B", hover: "#24755E", light: "#E6F4F0", accent: "#A7D7C5" }
     }
   }

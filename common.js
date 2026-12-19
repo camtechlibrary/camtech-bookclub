@@ -25,7 +25,7 @@
   // All server calls. Sent as text/plain so the browser does not block the reply,
   // which means we can check that the save really worked.
   async function api(action, data) {
-    if (!C.SCRIPT_URL || /PASTE_/.test(C.SCRIPT_URL)) {
+    if (!C.SCRIPT_URL || !/^(https:\/\/|http:\/\/localhost)/.test(C.SCRIPT_URL) || /PASTE_/.test(C.SCRIPT_URL)) {
       throw new ApiError("The Apps Script link is not set in config.js.", "config");
     }
     const ctrl = new AbortController();
@@ -123,5 +123,27 @@
     try { if (st) st.setItem(key, value); } catch (e) { /* ignore */ }
   }
 
-  window.BC = { C, ApiError, getTrack, applyTheme, api, el, formatDate, todayIso, sessionLabel, readingText, csvCell, getStored, setStored };
+  // Track text in the current language (falls back to English).
+  function trackText(track, field) {
+    const tr = C.TRACKS[track];
+    const lang = window.I18N ? window.I18N.lang : "en";
+    return (lang === "km" && tr.km && tr.km[field]) || tr[field];
+  }
+
+  function nameKey(name) {
+    return String(name || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  }
+
+  function shiftIso(iso, days) {
+    const d = new Date(iso + "T12:00:00Z");
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function siteBase() {
+    const base = location.href.split(/[?#]/)[0];
+    return base.substring(0, base.lastIndexOf("/") + 1);
+  }
+
+  window.BC = { trackText, nameKey, shiftIso, siteBase, C, ApiError, getTrack, applyTheme, api, el, formatDate, todayIso, sessionLabel, readingText, csvCell, getStored, setStored };
 })();

@@ -386,3 +386,30 @@ tr:last-child td { border-bottom: none; }
   .top-navbar, .actions-footer, .btn-edit-side, .btn-add-session, .btn-copy-link, td:last-child, th:last-child, .side-card.tool { display: none !important; }
   .dashboard-container { margin: 0; max-width: none; }
 }
+
+/* v3 additions */
+.metrics-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.metric-card.came { background: #E8F5E9; color: #2E7D32; }
+.view-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.view-tabs { display: inline-flex; background: #FFFFFF; border: 1px solid #E8E1D6; border-radius: 10px; padding: 3px; }
+.view-tab { border: 0; background: transparent; padding: 7px 14px; font-size: 12px; font-weight: 600; border-radius: 8px; cursor: pointer; color: #5C5346; }
+.view-tab.active { background: var(--track-primary); color: #FFFFFF; }
+.view-tools { display: flex; gap: 8px; }
+.view-tools input, .view-tools select { padding: 7px 10px; border: 1px solid #E0D8CC; border-radius: 8px; font-size: 12px; background: #FFFFFF; }
+.view-tools input { width: 220px; }
+.btn-came { border: 1px solid #E0D8CC; background: #FFFFFF; border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.btn-came.yes { background: #E8F5E9; border-color: #A5D6A7; color: #2E7D32; font-weight: 700; }
+.btn-came.noshow { background: #FFF3E0; border-color: #FFCC80; color: #E65100; }
+.badge-walkin { background: #E8F5E9; color: #2E7D32; }
+.btn-block { width: 100%; margin-top: 14px; }
+.qr-card { width: 440px; max-width: 94vw; }
+.qr-box { display: flex; justify-content: center; padding: 10px; background: #FFFFFF; }
+.qr-box img, .qr-box canvas { max-width: 100%; }
+.qr-code-text { text-align: center; font-size: 15px; margin: 8px 0; }
+.qr-code-text strong { font-size: 24px; letter-spacing: 4px; }
+.qr-link { text-align: center; font-size: 12px; margin-bottom: 10px; }
+.btn-link { border: 0; background: none; color: var(--track-primary); text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
+.qr-card hr { border: 0; border-top: 1px solid #EEE7DB; margin: 12px 0; }
+@media (max-width: 900px) { .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .view-tools input { width: 140px; } }
+
+[hidden] { display: none !important; }
