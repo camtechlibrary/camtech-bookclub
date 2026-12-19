@@ -2,7 +2,7 @@
 window.BOOKCLUB_CONFIG = {
   // Paste the /exec link of your deployed Apps Script here (Deploy > Manage deployments).
   // The GitHub check "config" fails while this is empty, so you will notice before students do.
-  SCRIPT_URL: "",
+  SCRIPT_URL: "https://script.google.com/macros/s/AKfycbxgycg_tz4lCGXhTo34O733dNbPWl_B7sQ0AFNXNnzgc5PEOzBA02R0SmtvfRWXzW14/exec",
 
   DEFAULT_TRACK: "student",
   DEFAULT_TIME: "3:30 PM - 5:00 PM",
