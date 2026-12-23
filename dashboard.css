@@ -399,7 +399,8 @@ tr:last-child td { border-bottom: none; }
 .view-tools input { width: 220px; }
 .btn-came { border: 1px solid #E0D8CC; background: #FFFFFF; border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .btn-came.yes { background: #E8F5E9; border-color: #A5D6A7; color: #2E7D32; font-weight: 700; }
-.btn-came.noshow { background: #FFF3E0; border-color: #FFCC80; color: #E65100; }
+.btn-came.noshow { background: #FFEBEE; border-color: #EF9A9A; color: #C62828; font-weight: 700; }
+.confirm-group { display: inline-flex; gap: 4px; }
 .badge-walkin { background: #E8F5E9; color: #2E7D32; }
 .btn-block { width: 100%; margin-top: 14px; }
 .qr-card { width: 440px; max-width: 94vw; }

@@ -14,7 +14,7 @@
   const $ = id => document.getElementById(id);
 
   const SORTS = {
-    replies: [["session", "Newest session first"], ["name", "Name A-Z"], ["status", "Response"], ["came", "Came first"], ["updated", "Last updated"]],
+    replies: [["session", "Newest session first"], ["name", "Name A-Z"], ["status", "Response"], ["came", "Attended first"], ["updated", "Last updated"]],
     members: [["came", "Most sessions attended"], ["rate", "Highest show-up rate"], ["name", "Name A-Z"], ["last", "Most recent"]]
   };
 
@@ -245,7 +245,7 @@
   }
 
   function renderReplies() {
-    setHead(["Participant", "Session", "Response", "Can't join reason", "Came", "Comment", "Actions"]);
+    setHead(["Participant", "Session", "Response", "Can't join reason", "Confirm", "Comment", "Actions"]);
     const key = selectedKey();
     const votes = key === "ALL" ? state.votes : state.votes.filter(v => v.session === key);
     const keys = key === "ALL" ? state.sessions.map(s => s.session) : [key];
@@ -275,13 +275,13 @@
       if (r.status === "I'll Attend") badge = "badge-attend";
       else if (r.status === "Can't Attend") badge = "badge-cant";
       else if (r.status === "Not Sure Yet") badge = "badge-unsure";
-      const cameBtn = el("button", {
-        type: "button",
-        class: "btn-came" + (r.checkin ? " yes" : "") + (!r.checkin && r.status === "I'll Attend" && sessionHappened(s) ? " noshow" : ""),
-        title: r.checkin ? (r.checkin.method === "self" ? "Checked in by QR. Click to unmark." : "Marked by organiser. Click to unmark.") : "Click to mark as came",
-        text: r.checkin ? "✓ Came" : (r.status === "I'll Attend" && sessionHappened(s) ? "No-show" : "—"),
-        onclick: () => toggleCame(r)
-      });
+      // Confirm: the admin marks each person Attended or Absent during / after the meeting
+      const absent = !r.checkin && Boolean(s && s.date && s.date <= state.today);   // from the meeting day on, not ticked = absent
+      const setTo = want => () => { if (Boolean(r.checkin) !== want) toggleCame(r); };
+      const cameBtn = el("div", { class: "confirm-group" },
+        el("button", { type: "button", class: "btn-came" + (r.checkin ? " yes" : ""), title: "Confirm this person attended", text: "✓ Attended", onclick: setTo(true) }),
+        el("button", { type: "button", class: "btn-came" + (absent ? " noshow" : ""), title: "Confirm this person did not come", text: "✗ Absent", onclick: setTo(false) })
+      );
       return el("tr", null,
         el("td", null, el("strong", { text: r.user }),
           r.memberId ? el("div", { class: "cell-muted", text: "ID " + r.memberId }) : null,
@@ -337,7 +337,7 @@
   }
 
   function renderMembers() {
-    setHead(["Member", "Replies", "Said yes", "Came", "No-shows", "Show-up rate", "Streak", "Last session"]);
+    setHead(["Member", "Replies", "Said yes", "Attended", "Absent", "Show-up rate", "Streak", "Last session"]);
     let rows = memberRows().filter(m => matchesSearch(m.name, m.memberId));
     const sort = $("sortBox").value;
     rows.sort((a, b) => {
@@ -390,9 +390,10 @@
     const keys = key === "ALL" ? state.sessions.map(s => s.session) : [key];
     const came = state.checkins.filter(c => keys.includes(c.session)).length;
     const walk = keys.reduce((n, k) => n + walkinsFor(k).length, 0);
-    const noShow = rows.filter(v => v.status === "I'll Attend" && sessionHappened(sessionByKey(v.session)) && !checkinFor(v)).length;
+    const meetingDayOrLater = x => Boolean(x && x.date && x.date <= state.today);
+    const noShow = rows.filter(v => meetingDayOrLater(sessionByKey(v.session)) && !checkinFor(v)).length;   // same rule as the red Absent button
     $("countCame").textContent = came;
-    $("cameSub").textContent = `${walk} walk-in${walk === 1 ? "" : "s"} · ${noShow} no-show${noShow === 1 ? "" : "s"}`;
+    $("cameSub").textContent = `${noShow} absent`;
 
     const fb = key === "ALL" ? state.feedback : state.feedback.filter(f => f.session === key);
     if (fb.length) {
@@ -428,7 +429,7 @@
     if (sessionHappened(s)) {
       const came = state.checkins.filter(c => c.session === key).length;
       banner.className = "status-alert-banner banner-neutral";
-      text.textContent = `📘 ${name} is finished: ${came} came, ${attend} had said yes.`;
+      text.textContent = `📘 ${name} is finished: ${came} attended, ${attend} had said yes.`;
       return;
     }
     if (total) pct.textContent = `${attend} of ${total} replies say they will attend (${Math.round(attend / total * 100)}%)`;
