@@ -17,6 +17,7 @@ window.BOOKCLUB_CONFIG = {
   TRACKS: {
     student: {
       label: "Student Reading",
+      weekday: 6,                 // sessions are on Saturday (0 = Sunday ... 6 = Saturday)
       icon: "🎓",
       section: "Student Section",
       nameLabel: "Student Full Name",
@@ -26,6 +27,7 @@ window.BOOKCLUB_CONFIG = {
     },
     staff: {
       label: "Staff Reading",
+      weekday: 5,                 // sessions are on Friday
       icon: "👔",
       section: "Staff & Faculty Section",
       nameLabel: "Staff / Faculty Full Name",

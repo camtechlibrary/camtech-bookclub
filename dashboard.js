@@ -503,6 +503,21 @@
   }
 
   // ---------- sessions ----------
+  // Default date for a new session: one week after the latest session, on this track's day
+  // (students Saturday, staff Friday). Example: Session 1 on 19 Dec -> Session 2 on 26 Dec.
+  const weekdayOf = iso => new Date(iso + "T12:00:00Z").getUTCDay();
+  function onTrackDay(iso, forward = true) {
+    const want = typeof T.weekday === "number" ? T.weekday : weekdayOf(iso);
+    let d = iso, n = 0;
+    while (weekdayOf(d) !== want && n++ < 7) d = shiftIso(d, forward ? 1 : -1);
+    return d;
+  }
+  function dateForNumber(num) {
+    const dated = state.sessions.filter(x => x.date && x.number).sort((a, b) => b.number - a.number);
+    if (!dated.length) return onTrackDay(state.today);                     // first session: next meeting day from today
+    const last = dated[0];
+    return onTrackDay(shiftIso(last.date, 7 * (num - last.number)));
+  }
   function openSessionModal(s) {
     state.editSession = s ? s.session : "";
     const used = state.sessions.map(x => x.number);
@@ -513,7 +528,7 @@
     $("sessAuthor").value = s ? s.author : "";
     $("sessChapter").value = s ? s.chapter || "" : "";
     $("sessPages").value = s ? s.pages || "" : "";
-    $("sessDate").value = s && s.date ? s.date : shiftIso(state.today, 7);
+    $("sessDate").value = s && s.date ? s.date : dateForNumber(parseInt($("sessNumber").value, 10) || 1);
     $("sessTime").value = s ? s.time || C.DEFAULT_TIME : C.DEFAULT_TIME;
     $("sessLocation").value = s ? s.location || C.DEFAULT_LOCATION : C.DEFAULT_LOCATION;
     $("broadcastRow").style.display = s ? "none" : "flex";
@@ -522,6 +537,17 @@
     openModal("sessionModal");
     $("sessTitle").focus();
   }
+
+  // New session: changing the number moves the date with it; picking another day snaps to the track's day
+  $("sessNumber").addEventListener("input", () => {
+    if (state.editSession) return;
+    const n = parseInt($("sessNumber").value, 10);
+    if (n > 0) $("sessDate").value = dateForNumber(n);
+  });
+  $("sessDate").addEventListener("change", () => {
+    const v = $("sessDate").value;
+    if (v && typeof T.weekday === "number" && weekdayOf(v) !== T.weekday && !state.editSession) $("sessDate").value = onTrackDay(v);
+  });
 
   async function saveSession() {
     const payload = {
