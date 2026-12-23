@@ -491,7 +491,7 @@ function sendTelegram_(track, text) {
   return { sent: okSend, note: okSend ? 'Telegram message sent.' : 'Telegram error ' + res.getResponseCode() };
 }
 
-/** Runs every morning (see installReminderTrigger): reminder for tomorrow, feedback request for yesterday. */
+/** Runs every morning (see installReminderTrigger): reminder for sessions tomorrow. */
 function sendReminders() {
   const today = today_();
   const tomorrow = shiftDate_(today, 1);
@@ -501,7 +501,6 @@ function sendReminders() {
   Object.keys(TRACKS).forEach(track => {
     readSessions_(track).forEach(s => {
       if (s.date === tomorrow) log.push(track + ' tomorrow: ' + JSON.stringify(sendTelegram_(track, announceText_(track, s, base, 'tomorrow'))));
-      if (s.date === yesterday) log.push(track + ' feedback: ' + JSON.stringify(sendTelegram_(track, announceText_(track, s, base, 'feedback'))));
     });
   });
   console.log(log.join('\n') || 'No sessions yesterday or tomorrow.');
@@ -708,4 +707,90 @@ function setup() {
   Object.keys(SHEETS).forEach(sheet_);
   if (!prop_('ADMIN_KEY')) console.warn('Remember to add ADMIN_KEY in Project Settings > Script Properties.');
   console.log('Sheets ready: ' + Object.keys(SHEETS).join(', '));
+}
+
+/* ------------------------------------------------------------------ */
+/* ONE-TIME: bring in Session 1 attendance from the OLD Book Club sheet */
+/* ------------------------------------------------------------------ */
+/**
+ * 1. Fill in MIG below.
+ * 2. Run previewMigration -> read the log. Nothing is changed.
+ * 3. Run runMigration once.
+ * It creates "<Track> - Session 1" with the old book title and date, and marks everyone who answered
+ * "I'll Attend" in the old sheet as came (Checkins). Only attendance is copied: no bot, no other old data.
+ * If this system already has sessions, they move up by one (Session 1 -> 2, ...) with their data,
+ * so the old one is Session 1 and new sessions continue from Session 2. Anything changed is copied to Archive first.
+ * After it has run, this block can be deleted.
+ */
+const MIG = {
+  OLD_SPREADSHEET_ID: '',          // the old Book Club Google Sheet: the long ID in its link (…/spreadsheets/d/THIS_PART/edit)
+  OLD_SHEET_NAME: 'Sheet1',
+  OLD_SESSIONS: ['Session 1'],     // the old session to bring in, exactly as written in the old sheet's Session column
+  SESSION_DATE: '',                // date of that session, YYYY-MM-DD (leave empty to work it out from the old weekly numbering)
+  TRACK: 'student',                // 'student' or 'staff': which group the old sessions belong to
+  // Old system: Session 11 was Friday 18 Sep 2026, one session per week.
+  OLD_ANCHOR_DATE: '2026-09-18', OLD_ANCHOR_NUM: 11
+};
+
+function previewMigration() { return migrate_(false); }
+function runMigration() { return withLock_(() => migrate_(true)); }
+
+function migrate_(apply) {
+  if (!MIG.OLD_SPREADSHEET_ID) throw new Error('Fill in MIG.OLD_SPREADSHEET_ID first.');
+  const track = requireTrack_(MIG.TRACK);
+  const old = SpreadsheetApp.openById(MIG.OLD_SPREADSHEET_ID).getSheetByName(MIG.OLD_SHEET_NAME);
+  if (!old) throw new Error('Old sheet "' + MIG.OLD_SHEET_NAME + '" not found.');
+  const last = old.getLastRow();
+  const raw = last > 1 ? old.getRange(2, 1, last - 1, 8).getValues() : [];
+  const want = MIG.OLD_SESSIONS.map(s => String(s).trim().toLowerCase());
+  const rows = raw.map(r => ({
+    session: String(r[0] || '').split(' (')[0].trim(), title: String(r[1] || '').trim(), time: r[2],
+    user: clean_(r[3], LIMITS.user), status: String(r[4] || '').trim(),
+    reason: clean_(r[5] === '—' ? '' : r[5], LIMITS.reason), rating: String(r[6] || '').replace(/[^0-9]/g, ''),
+    comment: clean_(r[7] === '—' ? '' : r[7], LIMITS.comment)
+  })).filter(r => r.user && STATUSES.indexOf(r.status) >= 0 && /^Session\s+\d+$/i.test(r.session))
+     .filter(r => !want.length || want.indexOf(r.session.toLowerCase()) >= 0);
+  if (!rows.length) { console.log('No old replies found for ' + (want.join(', ') || 'any session') + '. Sessions in the old sheet: ' + [...new Set(raw.map(r => String(r[0] || '').split(' (')[0].trim()).filter(Boolean))].join(', ')); return; }
+
+  const oldNums = [...new Set(rows.map(r => Number(r.session.replace(/\D/g, ''))))].sort((a, b) => a - b);
+  const firstNum = oldNums[0];
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(MIG.SESSION_DATE) ? MIG.SESSION_DATE : shiftDate_(MIG.OLD_ANCHOR_DATE, (firstNum - MIG.OLD_ANCHOR_NUM) * 7);
+  const title = (rows.find(r => r.title && r.title !== 'No Title Set') || {}).title || 'Book Club (old system)';
+
+  // one reply per person: the latest one wins
+  const people = {};
+  const when = (t) => (t instanceof Date ? t.getTime() : Date.parse(String(t).replace(' ', 'T')) || 0);
+  rows.forEach(r => { const k = nameKey_(r.user); if (!people[k] || when(r.time) >= when(people[k].time)) people[k] = r; });
+  const list = Object.keys(people).map(k => people[k]);
+  const came = list.filter(r => r.status === "I'll Attend");
+
+  const sessions = table_('Sessions');
+  const mine = sessions.rows.filter(r => r.track === track).sort((a, b) => Number(b.number) - Number(a.number));
+  console.log('Old sessions found: ' + oldNums.map(n => 'Session ' + n).join(', ') + ' -> new "' + TRACKS[track].prefix + ' - Session 1"');
+  console.log('Title: ' + title + ' | Date: ' + date + ' | Came (I\'ll Attend): ' + came.length + ' | Names: ' + came.map(r => r.user).join(', '));
+  console.log('Existing new sessions moved up by one: ' + (mine.map(r => r.session).join(', ') || 'none'));
+  if (!apply) { console.log('PREVIEW only. Nothing changed. Run runMigration to do it.'); return; }
+
+  const prefix = TRACKS[track].prefix + ' - Session ';
+  if (sessions.rows.some(r => r.track === track && r.title === title && r.date === date && Number(r.number) === 1))
+    throw new Error('It looks like this was already imported (Session 1 has the same title and date). Stopped.');
+
+  // 1) move existing sessions up by one, highest first, with their replies / ratings / check-ins
+  const batch = newId_();
+  const others = ['Votes', 'Feedback', 'Checkins'].map(n => table_(n));
+  mine.forEach(s => {
+    const from = s.session, to = prefix + (Number(s.number) + 1);
+    archive_(batch, 'Renumbered ' + from + ' -> ' + to + ' (old data import)', 'Sessions', [s]);
+    sessions.update(s, { number: Number(s.number) + 1, session: to, updatedAt: nowIso_() });
+    others.forEach(t => t.rows.filter(r => r.track === track && r.session === from).forEach(r => t.update(r, { session: to })));
+  });
+
+  // 2) the old data as Session 1
+  const key = prefix + 1, now = nowIso_();
+  sessions.append({ track: track, number: 1, session: key, title: title, author: '', chapter: '', pages: '', date: date,
+                    time: '', location: '', createdAt: now, updatedAt: now });
+  const checkins = others[2];
+  came.forEach(r => checkins.append({ id: newId_(), createdAt: now, track: track, session: key, user: r.user,
+                                      userKey: 'name:' + nameKey_(r.user), memberId: '', telegramId: '', method: 'imported' }));
+  console.log('Done. ' + key + ' created with ' + came.length + ' attendee(s). New sessions continue from Session 2.');
 }

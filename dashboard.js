@@ -245,7 +245,7 @@
   }
 
   function renderReplies() {
-    setHead(["Participant", "Session", "Response", "Can't join reason", "Came", "Rating", "Comment", "Actions"]);
+    setHead(["Participant", "Session", "Response", "Can't join reason", "Came", "Comment", "Actions"]);
     const key = selectedKey();
     const votes = key === "ALL" ? state.votes : state.votes.filter(v => v.session === key);
     const keys = key === "ALL" ? state.sessions.map(s => s.session) : [key];
@@ -271,7 +271,6 @@
 
     $("tableBody").replaceChildren(...rows.map(r => {
       const s = sessionByKey(r.session);
-      const fb = ratingFor(r);
       let badge = "badge-none";
       if (r.status === "I'll Attend") badge = "badge-attend";
       else if (r.status === "Can't Attend") badge = "badge-cant";
@@ -291,8 +290,7 @@
         el("td", null, r.walkin ? el("span", { class: "badge badge-walkin", text: "Walk-in" }) : el("span", { class: "badge " + badge, text: r.status })),
         el("td", { class: "cell-reason", text: r.reason || "—" }),
         el("td", null, cameBtn),
-        el("td", { title: fb && fb.comment ? "Feedback: " + fb.comment : "", text: fb ? fb.rating + " ⭐" : "—" }),
-        el("td", { class: "cell-comment", text: [r.comment, fb && fb.comment ? "⭐ " + fb.comment : ""].filter(Boolean).join(" · ") || "—" }),
+        el("td", { class: "cell-comment", text: r.comment || "—" }),
         el("td", null, r.walkin ? null : el("div", { class: "btn-btn-group" },
           el("button", { type: "button", class: "btn-edit", text: "Edit", onclick: () => openEdit(r.id) }),
           el("button", { type: "button", class: "btn-delete", text: "Delete", onclick: () => deleteVote(r.id) })
@@ -339,7 +337,7 @@
   }
 
   function renderMembers() {
-    setHead(["Member", "Replies", "Said yes", "Came", "No-shows", "Show-up rate", "Streak", "Avg rating given", "Last session"]);
+    setHead(["Member", "Replies", "Said yes", "Came", "No-shows", "Show-up rate", "Streak", "Last session"]);
     let rows = memberRows().filter(m => matchesSearch(m.name, m.memberId));
     const sort = $("sortBox").value;
     rows.sort((a, b) => {
@@ -357,7 +355,6 @@
       el("td", { class: m.noShowN ? "cell-reason" : "", text: m.noShowN }),
       el("td", { text: m.rate == null ? "—" : Math.round(m.rate * 100) + "%" }),
       el("td", { text: m.streak ? "🔥 " + m.streak : "—" }),
-      el("td", { text: m.avg == null ? "—" : m.avg.toFixed(1) + " ⭐" }),
       el("td", { class: "cell-muted", text: m.last || "—" })
     )));
   }

@@ -173,15 +173,15 @@ t("delete session archives everything; restore brings it all back", () => {
   assert.strictEqual(after.checkins.filter(x => x.session === S(2)).length, n.c);
 });
 
-t("reminders: tomorrow reminder and yesterday feedback request", () => {
+t("reminders: tomorrow reminder only (no rating request)", () => {
   admin("saveSession", { title: "Tomorrow Book", author: "E", date: day(1) });
   admin("saveSession", { title: "Yesterday Book", author: "F", date: day(-1) });
   env.fetches.length = 0;
   const log = env.ctx.sendReminders();
-  assert.strictEqual(log.length, 2, log.join("\n"));
+  assert.strictEqual(log.length, 1, log.join("\n"));
   const texts = env.fetches.map(f => JSON.parse(f.opts.payload).text);
   assert.ok(texts.some(x => x.includes("is tomorrow") && x.includes("Tomorrow Book")));
-  assert.ok(texts.some(x => x.includes("feedback.html?track=student") && x.includes("Yesterday Book")));
+  assert.ok(!texts.some(x => x.includes("feedback.html")), "no link to the removed rating page");
   env.ctx.installReminderTrigger();
   env.ctx.installReminderTrigger();
   assert.strictEqual(env.ctx.ScriptApp.getProjectTriggers().length, 1, "no duplicate triggers");
