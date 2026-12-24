@@ -1,6 +1,6 @@
 /**
  * CamTech Book Club - attendance backend (Google Apps Script)
- * Version 3
+ * Version 4: school email, and attendance is sent to the e-book portal for points
  *
  * Sheets (created automatically; new columns are added to old sheets automatically):
  *   Sessions  - one row per reading session
@@ -11,6 +11,7 @@
  *
  * Script Properties (Project Settings > Script Properties):
  *   ADMIN_KEY               required. Organiser password for the dashboard.
+ *   PORTAL_URL              optional. The e-book portal, if it moves. Its BOOKCLUB_KEY (Vercel) must equal ADMIN_KEY.
  *   SITE_URL                optional. e.g. https://camtech-bookclub.vercel.app/  (used in Telegram messages)
  *   TELEGRAM_BOT_TOKEN      optional. Announcements, reminders, and checking Telegram users.
  *   TELEGRAM_CHAT_STUDENT   optional. Chat ID for student messages.
@@ -20,6 +21,8 @@
  */
 
 const TZ = 'Asia/Phnom_Penh';
+const PORTAL_DEFAULT = 'https://camtech-ebook-portal.vercel.app';
+const EMAIL_DOMAIN = 'camtech.edu.kh';
 
 const TRACKS = {
   student: { prefix: 'Student', label: 'Student Reading' },
@@ -32,9 +35,9 @@ const RATINGS = ['1', '2', '3', '4', '5'];
 // New columns are only ever added at the END, so sheets made by version 2 keep working.
 const SHEETS = {
   Sessions: ['track', 'number', 'session', 'title', 'author', 'chapter', 'pages', 'date', 'time', 'location', 'createdAt', 'updatedAt'],
-  Votes:    ['id', 'createdAt', 'updatedAt', 'track', 'session', 'user', 'userKey', 'telegramId', 'status', 'reason', 'comment', 'memberId'],
+  Votes:    ['id', 'createdAt', 'updatedAt', 'track', 'session', 'user', 'userKey', 'telegramId', 'status', 'reason', 'comment', 'memberId', 'email'],
   Feedback: ['id', 'createdAt', 'updatedAt', 'track', 'session', 'user', 'userKey', 'telegramId', 'rating', 'comment', 'memberId'],
-  Checkins: ['id', 'createdAt', 'track', 'session', 'user', 'userKey', 'memberId', 'telegramId', 'method'],
+  Checkins: ['id', 'createdAt', 'track', 'session', 'user', 'userKey', 'memberId', 'telegramId', 'method', 'email'],
   Archive:  ['archivedAt', 'reason', 'sheet', 'data', 'id', 'batch', 'restoredAt']
 };
 
@@ -50,7 +53,7 @@ const TELEGRAM_MAX_AGE_SEC = 86400;
 function doGet(e) {
   const p = (e && e.parameter) || {};
   return respond_(() => {
-    if (p.action === 'health') return { ok: true, version: 3 };
+    if (p.action === 'health') return { ok: true, version: 4 };
     return getPublic_({ track: p.track });
   });
 }
@@ -83,6 +86,7 @@ function route_(body) {
     case 'editVote':      requireAdmin_(body); return withLock_(() => editVote_(body));
     case 'deleteVote':    requireAdmin_(body); return withLock_(() => deleteVote_(body));
     case 'setAttendance': requireAdmin_(body); return withLock_(() => setAttendance_(body));
+    case 'syncPortal':    requireAdmin_(body); return withLock_(() => syncPortal_(body));
     case 'clearTrack':    requireAdmin_(body); return withLock_(() => clearTrack_(body));
     case 'listArchive':   requireAdmin_(body); return listArchive_(body);
     case 'restoreBatch':  requireAdmin_(body); return withLock_(() => restoreBatch_(body));
@@ -123,9 +127,10 @@ function identity_(body) {
   const user = clean_(body.user, LIMITS.user);
   if (!user) throw new UserError_('Please enter your full name.');
   const memberId = cleanId_(body.memberId);
+  const email = cleanEmail_(body.email);
   const telegramId = tgUser ? String(tgUser.id) : '';
-  const userKey = telegramId ? 'tg:' + telegramId : memberId ? 'id:' + memberId : 'name:' + nameKey_(user);
-  return { user: user, memberId: memberId, telegramId: telegramId, userKey: userKey, verified: Boolean(tgUser) };
+  const userKey = telegramId ? 'tg:' + telegramId : email ? 'email:' + email : memberId ? 'id:' + memberId : 'name:' + nameKey_(user);
+  return { user: user, memberId: memberId, email: email, telegramId: telegramId, userKey: userKey, verified: Boolean(tgUser) };
 }
 
 function submitVote_(body) {
@@ -144,11 +149,12 @@ function submitVote_(body) {
   const existing = findPerson_(votes.rows, track, s.session, who);
   if (existing) {
     votes.update(existing, { updatedAt: now, user: who.user, status: status, reason: reason,
-                             comment: comment || existing.comment, memberId: who.memberId || existing.memberId });
+                             comment: comment || existing.comment, memberId: who.memberId || existing.memberId,
+                             email: who.email || existing.email });
   } else {
     votes.append({ id: newId_(), createdAt: now, updatedAt: now, track: track, session: s.session, user: who.user,
                    userKey: who.userKey, telegramId: who.telegramId, status: status, reason: reason, comment: comment,
-                   memberId: who.memberId });
+                   memberId: who.memberId, email: who.email });
   }
   return { ok: true, updated: Boolean(existing), verifiedTelegram: who.verified };
 }
@@ -182,16 +188,18 @@ function selfCheckIn_(body) {
   const old = findPerson_(ci.rows, track, s.session, who);
   if (old) return { ok: true, already: true };
   ci.append({ id: newId_(), createdAt: nowIso_(), track: track, session: s.session, user: who.user, userKey: who.userKey,
-              memberId: who.memberId, telegramId: who.telegramId, method: 'self' });
+              memberId: who.memberId, telegramId: who.telegramId, method: 'self', email: who.email });
   return { ok: true, already: false };
 }
 
-/** Same person = same Telegram account, same member ID, or (if neither) same name. */
+/** Same person = same Telegram account, school email or member ID, or (if none) same name. */
 function findPerson_(rows, track, session, who) {
   return rows.find(r => r.track === track && r.session === session && r.userKey === who.userKey) ||
-    (!who.telegramId && !who.memberId
+    (who.email ? rows.find(r => r.track === track && r.session === session && r.email === who.email) : null) ||
+    (!who.telegramId && !who.memberId && !who.email
       ? null
-      : rows.find(r => r.track === track && r.session === session && r.userKey === 'name:' + nameKey_(who.user)));
+      : rows.find(r => r.track === track && r.session === session && r.userKey === 'name:' + nameKey_(who.user) &&
+                       (!r.email || !who.email || r.email === who.email)));
 }
 
 /* ------------------------------------------------------------------ */
@@ -201,8 +209,8 @@ function findPerson_(rows, track, session, who) {
 function listTrack_(body) {
   const track = requireTrack_(body.track);
   const today = today_();
-  const sessions = readSessions_(track).map(r => Object.assign(publicSession_(r), { checkinCode: checkinCode_(r.session) }));
-  const person = r => ({ user: r.user, userKey: r.userKey, nameKey: nameKey_(r.user), memberId: r.memberId || '' });
+  const sessions = readSessions_(track).map(r => Object.assign(publicSession_(r), { createdAt: r.createdAt, checkinCode: checkinCode_(r.session) }));
+  const person = r => ({ user: r.user, userKey: r.userKey, nameKey: nameKey_(r.user), memberId: r.memberId || '', email: r.email || '' });
   const votes = table_('Votes').rows.filter(r => r.track === track).map(r => Object.assign(person(r), {
     id: r.id, createdAt: r.createdAt, updatedAt: r.updatedAt, session: r.session,
     telegram: Boolean(r.telegramId), status: r.status, reason: r.reason, comment: r.comment
@@ -288,13 +296,18 @@ function editVote_(body) {
   if (!user) throw new UserError_('Name cannot be empty.');
   const memberId = body.memberId != null ? cleanId_(body.memberId) : row.memberId;
   const session = body.session ? requireSessionRow_(row.track, body.session).session : row.session;
-  const userKey = row.telegramId ? row.userKey : memberId ? 'id:' + memberId : 'name:' + nameKey_(user);
+  const email = body.email != null ? cleanEmail_(body.email) : row.email;
+  const userKey = row.telegramId ? row.userKey : email ? 'email:' + email : memberId ? 'id:' + memberId : 'name:' + nameKey_(user);
 
   const clash = votes.rows.find(r => r !== row && r.track === row.track && r.session === session && r.userKey === userKey);
   if (clash) throw new UserError_(user + ' already has an answer for that session. Delete one of them first.');
 
+  // Someone already confirmed as Attended: keep that record on the same person, so a corrected email also reaches the portal.
+  const ci = table_('Checkins');
+  ci.rows.filter(r => r.track === row.track && r.session === row.session && samePerson_(r, row))
+    .forEach(r => ci.update(r, { user: user, userKey: userKey, memberId: memberId, email: email, session: session }));
   votes.update(row, {
-    updatedAt: nowIso_(), user: user, userKey: userKey, memberId: memberId, session: session, status: status,
+    updatedAt: nowIso_(), user: user, userKey: userKey, memberId: memberId, email: email, session: session, status: status,
     reason: status === "Can't Attend" ? clean_(body.reason, LIMITS.reason) : '',
     comment: clean_(body.comment, LIMITS.comment)
   });
@@ -319,23 +332,51 @@ function setAttendance_(body) {
   if (body.voteId) {
     const v = table_('Votes').rows.find(r => r.id === String(body.voteId));
     if (!v) throw new UserError_('That reply no longer exists. Refresh the page.');
-    who = { user: v.user, userKey: v.userKey, memberId: v.memberId || '', telegramId: v.telegramId || '' };
+    who = { user: v.user, userKey: v.userKey, memberId: v.memberId || '', email: v.email || '', telegramId: v.telegramId || '' };
   } else {
     const user = clean_(body.user, LIMITS.user);
     if (!user) throw new UserError_('Name is required.');
     const memberId = cleanId_(body.memberId);
-    who = { user: user, memberId: memberId, telegramId: '', userKey: memberId ? 'id:' + memberId : 'name:' + nameKey_(user) };
+    const email = cleanEmail_(body.email);
+    who = { user: user, memberId: memberId, email: email, telegramId: '', userKey: email ? 'email:' + email : memberId ? 'id:' + memberId : 'name:' + nameKey_(user) };
   }
-  const nk = 'name:' + nameKey_(who.user);
-  const existing = ci.rows.filter(r => r.track === track && r.session === s.session && (r.userKey === who.userKey || r.userKey === nk));
+  const existing = ci.rows.filter(r => r.track === track && r.session === s.session && samePerson_(r, who));
   if (body.attended) {
     if (!existing.length) ci.append({ id: newId_(), createdAt: nowIso_(), track: track, session: s.session, user: who.user,
-                                      userKey: who.userKey, memberId: who.memberId, telegramId: who.telegramId, method: 'organiser' });
+                                      userKey: who.userKey, memberId: who.memberId, telegramId: who.telegramId, method: 'organiser', email: who.email });
   } else if (existing.length) {
     archive_(newId_(), 'Unmarked attendance for ' + who.user + ' (' + s.session + ')', 'Checkins', existing);
     ci.removeMany(existing);
   }
   return { ok: true };
+}
+
+/** Same Telegram / email / ID key; if both have an email, the emails decide; otherwise a record saved by name only. */
+function samePerson_(a, b) {
+  if (a.userKey === b.userKey) return true;
+  if (a.email && b.email) return a.email === b.email;
+  return a.userKey === 'name:' + nameKey_(b.user) || b.userKey === 'name:' + nameKey_(a.user);
+}
+
+/** Sends who attended to the e-book portal, which gives (or takes back) the Book Club points. */
+function syncPortal_(body) {
+  const data = listTrack_(body);
+  const base = (prop_('PORTAL_URL') || PORTAL_DEFAULT).replace(/\/+$/, '');
+  let code = 0, out = null;
+  try {
+    const res = UrlFetchApp.fetch(base + '/api/portal', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({
+        action: 'bcPush', key: prop_('ADMIN_KEY'), track: data.track,
+        sessions: data.sessions.map(s => ({ session: s.session, title: s.title, date: s.date, createdAt: s.createdAt })),
+        checkins: data.checkins.map(c => ({ id: c.id, session: c.session, user: c.user, memberId: c.memberId, email: c.email }))
+      })
+    });
+    code = res.getResponseCode();
+    out = JSON.parse(res.getContentText());
+  } catch (err) { console.error(err && err.stack || err); }
+  if (code !== 200 || !out || !out.ok) throw new UserError_('E-book portal: ' + ((out && out.error) || 'no answer' + (code ? ' (' + code + ')' : '')), 'portal');
+  return { ok: true, points: out.points, added: out.matched, removed: out.removed, status: out.status || {} };
 }
 
 function clearTrack_(body) {
@@ -678,6 +719,15 @@ function clean_(v, max) {
 
 function cleanId_(v) {
   return clean_(v, LIMITS.memberId).toUpperCase().replace(/[^\p{L}\p{N}-]/gu, '');
+}
+
+/** School email. "sok.dara" becomes sok.dara@camtech.edu.kh. Empty is allowed (old records). */
+function cleanEmail_(v) {
+  let e = clean_(v, 100).toLowerCase();
+  if (!e) return '';
+  if (e.indexOf('@') < 0) e += '@' + EMAIL_DOMAIN;
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+$/.test(e) || e.split('@')[1] !== EMAIL_DOMAIN) throw new UserError_('Please use your school email (@' + EMAIL_DOMAIN + ').');
+  return e;
 }
 
 function nameKey_(name) {

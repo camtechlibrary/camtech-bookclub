@@ -18,7 +18,7 @@
     document.title = `CamTech Book Club - ${label}`;
   }
 
-  // Fill name and ID from Telegram or from the last visit.
+  // Fill name and email from Telegram or from the last visit.
   if (tg) {
     tg.ready();
     tg.expand();
@@ -27,17 +27,23 @@
     if (full && $("userName")) $("userName").value = full;
   }
   if ($("userName") && !$("userName").value) $("userName").value = getStored("bookclub_name");
-  if ($("memberId")) $("memberId").value = getStored("bookclub_member_id");
+  if ($("userEmail")) $("userEmail").value = getStored("bookclub_email");
 
   function rememberMe() {
     if ($("userName")) setStored("bookclub_name", $("userName").value.trim(), true);
-    if ($("memberId")) setStored("bookclub_member_id", $("memberId").value.trim(), true);
+    if ($("userEmail")) setStored("bookclub_email", $("userEmail").value.trim(), true);
+  }
+
+  // "sok.dara" -> "sok.dara@camtech.edu.kh"
+  function schoolEmail() {
+    const e = $("userEmail") ? $("userEmail").value.trim().toLowerCase() : "";
+    return e && !e.includes("@") ? e + "@camtech.edu.kh" : e;
   }
 
   function identity() {
     return {
       user: $("userName") ? $("userName").value.trim() : "",
-      memberId: $("memberId") ? $("memberId").value.trim() : "",
+      email: schoolEmail(),
       tgInitData: tg ? tg.initData : ""
     };
   }

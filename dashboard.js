@@ -133,6 +133,7 @@
       fillSessionFilter();
       if (state.view === "archive") await loadArchive();
       render();
+      if (!state.portalChecked) { state.portalChecked = true; sendPoints(true); }
       $("syncStatus").textContent = `Last updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · auto refresh every ${Math.round(C.REFRESH_MS / 1000)}s`;
     } catch (err) {
       if (err.code === "unauthorized" || err.code === "locked") return;
@@ -168,6 +169,7 @@
   // Same person: same Telegram/ID/name key; if both gave an ID, the IDs must match; otherwise same name.
   const samePerson = (a, b) => {
     if (a.userKey === b.userKey) return true;
+    if (a.email && b.email) return a.email === b.email;
     if (a.memberId && b.memberId) return a.memberId === b.memberId;
     return Boolean(a.nameKey) && a.nameKey === b.nameKey;
   };
@@ -251,7 +253,7 @@
     const keys = key === "ALL" ? state.sessions.map(s => s.session) : [key];
     const walkins = keys.flatMap(walkinsFor).map(c => ({ walkin: true, ...c, status: "", reason: "", comment: "" }));
     let rows = votes.map(v => ({ ...v, checkin: checkinFor(v) })).concat(walkins.map(w => ({ ...w, checkin: w })));
-    rows = rows.filter(r => matchesSearch(r.user, r.memberId, r.comment, r.reason, r.status, sessionLabel(r.session)));
+    rows = rows.filter(r => matchesSearch(r.user, r.memberId, r.email, r.comment, r.reason, r.status, sessionLabel(r.session)));
 
     const num = r => sessionByKey(r.session)?.number || 0;
     const sort = $("sortBox").value;
@@ -284,12 +286,12 @@
       );
       return el("tr", null,
         el("td", null, el("strong", { text: r.user }),
-          r.memberId ? el("div", { class: "cell-muted", text: "ID " + r.memberId }) : null,
+          r.email ? el("div", { class: "cell-muted", text: r.email }) : r.memberId ? el("div", { class: "cell-muted", text: "ID " + r.memberId }) : null,
           r.telegram ? el("span", { class: "tg-tag", title: "Checked through Telegram", text: "TG" }) : null),
         el("td", { class: "cell-muted", text: sessionLabel(r.session) }),
         el("td", null, r.walkin ? el("span", { class: "badge badge-walkin", text: "Walk-in" }) : el("span", { class: "badge " + badge, text: r.status })),
         el("td", { class: "cell-reason", text: r.reason || "—" }),
-        el("td", null, cameBtn),
+        el("td", null, cameBtn, r.checkin ? portalNote(r.checkin) : null),
         el("td", { class: "cell-comment", text: r.comment || "—" }),
         el("td", null, r.walkin ? null : el("div", { class: "btn-btn-group" },
           el("button", { type: "button", class: "btn-edit", text: "Edit", onclick: () => openEdit(r.id) }),
@@ -301,10 +303,10 @@
 
   function memberRows() {
     const people = new Map();
-    const keyOf = p => (p.memberId ? "id:" + p.memberId : "name:" + p.nameKey);
+    const keyOf = p => (p.email ? "email:" + p.email : p.memberId ? "id:" + p.memberId : "name:" + p.nameKey);
     const get = p => {
       const k = keyOf(p);
-      if (!people.has(k)) people.set(k, { name: p.user, memberId: p.memberId || "", replied: new Set(), yes: new Set(), came: new Set(), ratings: [], last: "" });
+      if (!people.has(k)) people.set(k, { name: p.user, memberId: p.memberId || "", email: p.email || "", replied: new Set(), yes: new Set(), came: new Set(), ratings: [], last: "" });
       const m = people.get(k);
       m.name = p.user || m.name;
       if (p.memberId) m.memberId = p.memberId;
@@ -338,7 +340,7 @@
 
   function renderMembers() {
     setHead(["Member", "Replies", "Said yes", "Attended", "Absent", "Show-up rate", "Streak", "Last session"]);
-    let rows = memberRows().filter(m => matchesSearch(m.name, m.memberId));
+    let rows = memberRows().filter(m => matchesSearch(m.name, m.memberId, m.email));
     const sort = $("sortBox").value;
     rows.sort((a, b) => {
       if (sort === "name") return a.name.localeCompare(b.name);
@@ -348,7 +350,7 @@
     });
     if (!rows.length) return tableMessage($("searchBox").value ? "No matches for your search." : "No members yet.");
     $("tableBody").replaceChildren(...rows.map(m => el("tr", null,
-      el("td", null, el("strong", { text: m.name }), m.memberId ? el("div", { class: "cell-muted", text: "ID " + m.memberId }) : null),
+      el("td", null, el("strong", { text: m.name }), m.email ? el("div", { class: "cell-muted", text: m.email }) : m.memberId ? el("div", { class: "cell-muted", text: "ID " + m.memberId }) : null),
       el("td", { text: m.repliedN }),
       el("td", { text: m.yesN }),
       el("td", { text: m.cameN }),
@@ -457,12 +459,45 @@
   }
 
   // ---------- attendance actions ----------
+  // Sends the confirmed attendance to the e-book portal. Waits a moment, so ticking many people sends once.
+  let sendTimer = 0, sendingPoints = false, sendAgain = false;
+  function sendPoints(quiet) {
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(() => sendPointsNow(quiet), quiet ? 0 : 1200);
+  }
+  async function sendPointsNow(quiet) {
+    if (sendingPoints) { sendAgain = true; return; }
+    sendingPoints = true;
+    try {
+      const r = await adminApi("syncPortal");
+      state.portal = r.status || {};
+      state.portalPoints = r.points;
+      state.portalError = "";
+      const msg = [r.added ? `${r.added} got +${r.points} points` : "", r.removed ? `${r.removed} had points taken back` : ""].filter(Boolean).join(", ");
+      if (msg) toast(`E-book portal updated: ${msg}.`);
+    } catch (err) {
+      state.portalError = err.message;
+      if (!quiet) toast("Attendance is saved, but the points were not sent. " + err.message, true);
+    }
+    sendingPoints = false;
+    if (state.loaded && !anyModalOpen()) renderView();
+    if (sendAgain) { sendAgain = false; sendPoints(); }
+  }
+  function portalNote(c) {
+    const st = (state.portal || {})[c.id];
+    if (st === "ok") return el("div", { class: "portal-note ok", text: `+${state.portalPoints} on e-book portal` });
+    if (st === "none") return el("div", { class: "portal-note bad", title: "Ask them to register on the e-book portal with this email, or correct the email with Edit.", text: c.email ? "No portal account with this email" : "No portal account found: add email" });
+    if (st === "later") return el("div", { class: "portal-note", text: "Points are given on the session day" });
+    return state.portalError ? el("div", { class: "portal-note bad", title: state.portalError, text: "Points not sent yet" }) : el("div", { class: "portal-note", text: "Sending points..." });
+  }
+
   async function toggleCame(r) {
     try {
       await adminApi("setAttendance", r.walkin || !r.id
-        ? { session: r.session, user: r.user, memberId: r.memberId, attended: !r.checkin }
+        ? { session: r.session, user: r.user, memberId: r.memberId, email: r.email, attended: !r.checkin }
         : { session: r.session, voteId: r.id, attended: !r.checkin });
       await load(false);
+      sendPoints();
     } catch (err) { toast("Not changed: " + err.message, true); }
   }
 
@@ -573,6 +608,7 @@
       let msg = res.created ? `${sessionLabel(res.session)} created.` : `${sessionLabel(res.session)} updated.`;
       if (res.telegram) msg += " " + res.telegram.note;
       toast(msg, res.telegram && !res.telegram.sent);
+      sendPoints();
     }, "sessionError");
   }
 
@@ -596,7 +632,7 @@
     if (!v) { toast("That entry is gone. Refreshing.", true); return load(false); }
     state.editId = id;
     $("editUser").value = v.user;
-    $("editMemberId").value = v.memberId || "";
+    $("editEmail").value = v.email || "";
     $("editSession").replaceChildren(...state.sessions.map(s => el("option", { value: s.session, text: `${sessionLabel(s.session)}: ${s.title}` })));
     $("editSession").value = v.session;
     $("editStatus").value = v.status;
@@ -610,7 +646,7 @@
     const payload = {
       id: state.editId,
       user: $("editUser").value.trim(),
-      memberId: $("editMemberId").value.trim(),
+      email: $("editEmail").value.trim(),
       session: $("editSession").value,
       status: $("editStatus").value,
       reason: $("editReason").value.trim(),
@@ -623,6 +659,7 @@
       closeModal("editModal");
       await load(false);
       toast(`Saved changes for ${payload.user}.`);
+      sendPoints();
     }, "editError");
   }
 
@@ -647,6 +684,7 @@
       await load(false);
       await loadArchive();
       renderView();
+      sendPoints();
     } catch (err) { toast("Not restored: " + err.message, true); }
   }
 

@@ -400,6 +400,9 @@ tr:last-child td { border-bottom: none; }
 .btn-came { border: 1px solid #E0D8CC; background: #FFFFFF; border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .btn-came.yes { background: #E8F5E9; border-color: #A5D6A7; color: #2E7D32; font-weight: 700; }
 .btn-came.noshow { background: #FFEBEE; border-color: #EF9A9A; color: #C62828; font-weight: 700; }
+.portal-note { font-size: 11px; margin-top: 4px; color: #8A7F70; }
+.portal-note.ok { color: #2E7D32; }
+.portal-note.bad { color: #C62828; font-weight: 600; }
 .confirm-group { display: inline-flex; gap: 4px; }
 .badge-walkin { background: #E8F5E9; color: #2E7D32; }
 .btn-block { width: 100%; margin-top: 14px; }

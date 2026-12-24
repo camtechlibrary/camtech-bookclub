@@ -79,6 +79,7 @@
     const reason = $("cantReason").value.trim();
     if (!s) return showMsg(box, "error", I18N.t("noSession"));
     if (!who.user) { $("userName").focus(); return showMsg(box, "error", I18N.t("needName")); }
+    if (!/^[^@\s]+@camtech\.edu\.kh$/.test(who.email)) { $("userEmail").focus(); return showMsg(box, "error", I18N.t("needEmail")); }
     if (status === "Can't Attend" && !reason) { $("cantReason").focus(); return showMsg(box, "error", I18N.t("needReason")); }
 
     sending = true;

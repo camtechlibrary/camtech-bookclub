@@ -26,7 +26,7 @@ env.ctx.setup();
 const S = n => "Student - Session " + n;
 
 t("health and empty public read", () => {
-  assert.strictEqual(get({ action: "health" }).version, 3);
+  assert.strictEqual(get({ action: "health" }).version, 4);
   const r = get({ track: "student" });
   assert.deepStrictEqual(r.sessions, []); assert.strictEqual(r.today, today);
 });
@@ -221,6 +221,39 @@ t("sheets made by version 2 get the new columns and keep their data", () => {
 t("login lockout after many wrong passwords", () => {
   for (let i = 0; i < 30; i++) post({ action: "login", key: "bad" + i });
   assert.strictEqual(post({ action: "login", key: "s3cret-key" }).code, "locked");
+});
+
+t("school email: added to the reply, copied to attendance, wrong domain refused", () => {
+  const e = setupEnv(); e.env.ctx.setup();
+  e.admin("saveSession", { title: "Email Book", author: "A", date: today });
+  assert.strictEqual(e.vote({ session: S(1), user: "Sok Dara", email: "x@gmail.com", status: "I'll Attend" }).ok, false);
+  e.vote({ session: S(1), user: "Sok Dara", status: "Not Sure Yet" });
+  assert.strictEqual(e.vote({ session: S(1), user: "Sok Dara", email: "Sok.Dara", status: "I'll Attend" }).updated, true, "email added to the earlier answer");
+  e.vote({ session: S(1), user: "Sok Dara", email: "other.dara@camtech.edu.kh", status: "I'll Attend" });
+  let d = e.admin("list");
+  assert.deepStrictEqual(d.votes.map(v => v.email).sort(), ["other.dara@camtech.edu.kh", "sok.dara@camtech.edu.kh"], "same name, different email = two people");
+  const [v1, v2] = d.votes;
+  e.admin("setAttendance", { session: S(1), voteId: v1.id, attended: true });
+  e.admin("setAttendance", { session: S(1), voteId: v2.id, attended: true });
+  e.admin("setAttendance", { session: S(1), voteId: v2.id, attended: false });
+  d = e.admin("list");
+  assert.deepStrictEqual(d.checkins.map(c => c.email), [v1.email], "Absent only removes that person");
+  assert.strictEqual(e.get({ track: "student" }).votes, undefined, "emails are not public");
+  e.admin("editVote", { id: v1.id, user: v1.user, email: "fixed.mail@camtech.edu.kh", status: v1.status });
+  assert.strictEqual(e.admin("list").checkins[0].email, "fixed.mail@camtech.edu.kh", "corrected email reaches attendance");
+});
+
+t("syncPortal: sends attendance to the e-book portal, organisers only", () => {
+  const e = setupEnv(); e.env.ctx.setup();
+  e.admin("saveSession", { title: "Sync Book", author: "A", date: today });
+  e.vote({ session: S(1), user: "Sok Dara", email: "sok.dara", status: "I'll Attend" });
+  e.admin("setAttendance", { session: S(1), voteId: e.admin("list").votes[0].id, attended: true });
+  assert.strictEqual(e.post({ action: "syncPortal", track: "student", key: "bad" }).ok, false);
+  e.env.fetches.length = 0;
+  assert.match(e.admin("syncPortal").error, /E-book portal/, "a wrong answer is reported");
+  const f = e.env.fetches[0], p = JSON.parse(f.opts.payload);
+  assert.strictEqual(f.url, "https://camtech-ebook-portal.vercel.app/api/portal");
+  assert.strictEqual(p.action, "bcPush"); assert.strictEqual(p.checkins[0].email, "sok.dara@camtech.edu.kh"); assert.ok(p.sessions[0].createdAt);
 });
 
 console.log(`\n${passed} backend tests passed`);

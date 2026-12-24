@@ -1,4 +1,4 @@
-# CamTech Book Club: Attendance System v3
+# CamTech Book Club: Attendance System v4
 
 The website (on Vercel) plus a Google Apps Script backend that saves everything to one Google Sheet.
 
@@ -8,27 +8,29 @@ The website (on Vercel) plus a Google Apps Script backend that saves everything 
 |---|---|
 | Students: reply (RSVP) | `https://camtech-bookclub.vercel.app/` |
 | Staff: reply (RSVP) | `https://camtech-bookclub.vercel.app/?track=staff` (old link `staff.html` still works) |
-| Rate a session | `https://camtech-bookclub.vercel.app/feedback.html?track=student` (or `track=staff`) |
-| Check in at the session | QR code from the dashboard (`checkin.html?...`) |
 | Organisers | `https://camtech-bookclub.vercel.app/dashboard.html` (old links still work) |
+
+## Points on the e-book portal
+
+1. Students and staff reply with their **school email**.
+2. At the session an organiser presses **Attended** or **Absent** on the dashboard.
+3. The script sends it to the e-book portal, which gives (or takes back) the Book Club points within a few seconds.
+
+Setup: the portal's `BOOKCLUB_KEY` (Vercel) must be the same as `ADMIN_KEY` here. Optional Script Property `PORTAL_URL` if the portal moves.
 
 ## What it does
 
 - **RSVP:** people say if they will come. Only upcoming sessions are open. One answer per person per session; a new answer replaces the old one.
-- **Check-in:** at the session, open **Check-in QR & walk-ins** on the dashboard and show the QR. People scan it and tap "I'm here". It only works on the session day and needs the 6-digit code in the QR. Organisers can also tick "Came" in the table or add walk-ins.
-- **Feedback:** a separate page to rate a session (1–5 stars + comment) on the day or after.
 - **Dashboard:** replies, who came, no-shows, walk-ins, ratings; search and sort; a **Members** view with show-up rate and streak; **Deleted items** with Restore; CSV export; **Semester report** (per session or per member, for a date range).
 - **English / Khmer** switch on the RSVP, feedback and check-in pages.
-- **Student/Staff ID** (optional) keeps two people with the same name apart.
-- **Telegram (optional):** announcement when a session is created, a reminder the day before, and a "please rate" message the day after.
+- **School email** keeps two people with the same name apart and links them to their portal account.
+- **Telegram (optional):** announcement when a session is created, a reminder the day before.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `index.html`, `rsvp.js` | RSVP page (both tracks) |
-| `feedback.html`, `feedback.js` | Feedback page |
-| `checkin.html`, `checkin.js` | Check-in page |
 | `dashboard.html`, `dashboard.js` | Organiser dashboard |
 | `config.js` | **Settings, including the backend link** |
 | `common.js`, `public.js`, `i18n.js`, `*.css` | Shared code, translations and styles |
@@ -69,7 +71,7 @@ Then deploy and connect the website:
 clasp deploy -d "bookclub"
 clasp deployments            # copy the AKfycb... ID of the new deployment
 DEPLOY_ID="AKfycb...";  NEW_URL="https://script.google.com/macros/s/$DEPLOY_ID/exec"
-curl -sL "$NEW_URL?action=health"; echo      # {"ok":true,"version":3}
+curl -sL "$NEW_URL?action=health"; echo      # {"ok":true,"version":4}
 
 cd ~/Downloads/camtech-bookclub
 sed -i -E "s#SCRIPT_URL: \"[^\"]*\"#SCRIPT_URL: \"$NEW_URL\"#" config.js
