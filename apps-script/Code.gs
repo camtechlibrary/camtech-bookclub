@@ -1,6 +1,6 @@
 /**
  * CamTech Book Club - attendance backend (Google Apps Script)
- * Version 4: school email, and attendance is sent to the e-book portal for points
+ * Version 5: admins log in with their school email (Google). Attendance is sent to the e-book portal for points
  *
  * Sheets (created automatically; new columns are added to old sheets automatically):
  *   Sessions  - one row per reading session
@@ -10,7 +10,9 @@
  *   Archive   - anything deleted is copied here first and can be restored from the dashboard
  *
  * Script Properties (Project Settings > Script Properties):
- *   ADMIN_KEY               required. Organiser password for the dashboard.
+ *   ADMIN_KEY               required. Backup password for the dashboard, and the key shared with the e-book portal.
+ *   GOOGLE_CLIENT_ID        for email login. The same Google Client ID the e-book portal uses.
+ *   ADMIN_EMAILS            optional. Comma-separated list that replaces ADMIN_EMAILS_DEFAULT below.
  *   PORTAL_URL              optional. The e-book portal, if it moves. Its BOOKCLUB_KEY (Vercel) must equal ADMIN_KEY.
  *   SITE_URL                optional. e.g. https://camtech-bookclub.vercel.app/  (used in Telegram messages)
  *   TELEGRAM_BOT_TOKEN      optional. Announcements, reminders, and checking Telegram users.
@@ -23,6 +25,16 @@
 const TZ = 'Asia/Phnom_Penh';
 const PORTAL_DEFAULT = 'https://camtech-ebook-portal.vercel.app';
 const EMAIL_DOMAIN = 'camtech.edu.kh';
+
+// Who can open the dashboard. Add or remove an email here, then deploy a new version.
+const ADMIN_EMAILS_DEFAULT = [
+  'camtech.library@camtech.edu.kh',
+  'sp6026010074@camtech.edu.kh',
+  'sopheaneary.neuy@camtech.edu.kh',
+  'ac6026010022@camtech.edu.kh'
+];
+const LOGIN_HOURS = 12;             // normal login
+const LOGIN_HOURS_REMEMBER = 720;   // "Remember on this device": 30 days
 
 const TRACKS = {
   student: { prefix: 'Student', label: 'Student Reading' },
@@ -53,7 +65,7 @@ const TELEGRAM_MAX_AGE_SEC = 86400;
 function doGet(e) {
   const p = (e && e.parameter) || {};
   return respond_(() => {
-    if (p.action === 'health') return { ok: true, version: 4 };
+    if (p.action === 'health') return { ok: true, version: 5 };
     return getPublic_({ track: p.track });
   });
 }
@@ -78,6 +90,8 @@ function route_(body) {
     case 'vote':          return withLock_(() => submitVote_(body));
     case 'feedback':      return withLock_(() => submitFeedback_(body));
     case 'checkIn':       return withLock_(() => selfCheckIn_(body));
+    case 'loginInfo':     return { ok: true, googleClientId: prop_('GOOGLE_CLIENT_ID').trim() };
+    case 'googleLogin':   return googleLogin_(body);
     // Organisers only
     case 'login':         requireAdmin_(body); return { ok: true };
     case 'list':          requireAdmin_(body); return listTrack_(body);
@@ -561,9 +575,48 @@ function installReminderTrigger() {
 /* Auth and check-in code                                              */
 /* ------------------------------------------------------------------ */
 
+function adminEmails_() {
+  const list = prop_('ADMIN_EMAILS');
+  return (list ? list.split(',') : ADMIN_EMAILS_DEFAULT).map(e => e.trim().toLowerCase()).filter(Boolean);
+}
+
+/** Login with Google: Google confirms the email, then the email must be on the admin list. */
+function googleLogin_(body) {
+  const clientId = prop_('GOOGLE_CLIENT_ID').trim();
+  if (!clientId) throw new UserError_('Email login is not set up yet (GOOGLE_CLIENT_ID in Script Properties).');
+  if (!prop_('ADMIN_KEY')) throw new UserError_('ADMIN_KEY is not set in Script Properties.');
+  const credential = String(body.credential || '');
+  const failed = () => new UserError_('Google sign-in failed. Please try again.', 'unauthorized');
+  if (credential.length > 4000 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(credential)) throw failed();
+  let t = null;
+  try {
+    const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential), { muteHttpExceptions: true });
+    if (res.getResponseCode() === 200) t = JSON.parse(res.getContentText());
+  } catch (err) { console.error(err && err.stack || err); }
+  if (!t || !t.email || t.aud !== clientId || ['accounts.google.com', 'https://accounts.google.com'].indexOf(t.iss) < 0 ||
+      !(Number(t.exp) * 1000 > Date.now()) || String(t.email_verified) !== 'true') throw failed();
+  const email = String(t.email).toLowerCase();
+  if (adminEmails_().indexOf(email) < 0) throw new UserError_(email + ' is not an admin of the Book Club.', 'not_admin');
+  const until = Date.now() + (body.remember ? LOGIN_HOURS_REMEMBER : LOGIN_HOURS) * 3600000;
+  return { ok: true, email: email, token: email + '|' + until + '|' + loginSignature_(email, until) };
+}
+
+function loginSignature_(email, until) {
+  return toHex_(Utilities.computeHmacSha256Signature(toBytes_('login:' + email + '|' + until), toBytes_(prop_('ADMIN_KEY'))));
+}
+
+/** The login is checked again on every request, so removing an email from the list takes effect at once. */
+function checkLoginToken_(token) {
+  const p = String(token).split('|');
+  const ok = p.length === 3 && safeEqual_(p[2], loginSignature_(p[0], p[1])) && Number(p[1]) > Date.now();
+  if (!ok) throw new UserError_('Your login has ended. Please log in again.', 'unauthorized');
+  if (adminEmails_().indexOf(p[0]) < 0) throw new UserError_(p[0] + ' is not an admin of the Book Club.', 'unauthorized');
+}
+
 function requireAdmin_(body) {
   const expected = prop_('ADMIN_KEY');
   if (!expected) throw new UserError_('ADMIN_KEY is not set in Script Properties.');
+  if (body.token) return checkLoginToken_(body.token);
   const cache = CacheService.getScriptCache();
   const fails = Number(cache.get('failedLogins') || 0);
   if (fails >= MAX_FAILED_LOGINS) throw new UserError_('Too many wrong passwords. Wait 10 minutes.', 'locked');

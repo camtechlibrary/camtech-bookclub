@@ -20,6 +20,7 @@
         <div class="nav-title">
             <span class="live-dot"></span>
             <span id="navTitle">Reading Console</span>
+            <span class="nav-email" id="navEmail"></span>
             <button type="button" class="btn-logout" id="btnLogout">Log out</button>
         </div>
     </div>
@@ -122,17 +123,21 @@
     <!-- LOGIN -->
     <div class="modal-overlay login-overlay" id="loginModal">
         <form class="modal-card" id="loginForm">
-            <div class="modal-title">Organiser login</div>
-            <p class="login-note">This dashboard can change and delete attendance records. Enter the organiser password (ADMIN_KEY in the Apps Script).</p>
-            <input type="text" name="username" value="organiser" autocomplete="username" hidden>
-            <div class="modal-field">
-                <label for="adminKey">Password</label>
-                <input type="password" id="adminKey" autocomplete="current-password" required>
-            </div>
+            <div class="modal-title">Admin login</div>
+            <p class="login-note" id="loginNote">Log in with your CamTech school email. Only admins of the Book Club can open this page.</p>
             <label class="modal-field-checkbox"><input type="checkbox" id="rememberKey"> Remember on this device</label>
-            <div class="modal-error" id="loginError"></div>
-            <div class="modal-actions">
-                <button type="submit" class="btn-action btn-primary" id="btnLogin">Log in</button>
+            <div class="google-box" id="googleBox">Loading Google sign-in...</div>
+            <div class="modal-error" id="loginError" role="alert"></div>
+            <button type="button" class="btn-link" id="btnUsePassword">Use the password instead</button>
+            <div id="passwordBox" hidden>
+                <input type="text" name="username" value="organiser" autocomplete="username" hidden>
+                <div class="modal-field">
+                    <label for="adminKey">Password</label>
+                    <input type="password" id="adminKey" autocomplete="current-password">
+                </div>
+                <div class="modal-actions">
+                    <button type="submit" class="btn-action btn-primary" id="btnLogin">Log in</button>
+                </div>
             </div>
         </form>
     </div>

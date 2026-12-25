@@ -71,12 +71,12 @@ function createEnv(props) {
       return { getProjectTriggers: () => triggers.slice(), deleteTrigger: t => triggers.splice(triggers.indexOf(t), 1), newTrigger: builder };
     })(),
     UrlFetchApp: {
-      fetch: (url, opts) => { fetches.push({ url, opts }); return { getResponseCode: () => 200, getContentText: () => "{}" }; }
+      fetch: (url, opts) => { fetches.push({ url, opts }); if (ctx.fakeFetch) { const r = ctx.fakeFetch(url, opts); if (r) return { getResponseCode: () => r.code, getContentText: () => JSON.stringify(r.body) }; } return { getResponseCode: () => 200, getContentText: () => "{}" }; }
     }
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(__dirname + "/../apps-script/Code.gs", "utf8"), ctx);
-  return { ctx, sheets, cache, fetches };
+  return { ctx, sheets, cache, fetches, props };
 }
 
 module.exports = { createEnv };

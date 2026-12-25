@@ -3,13 +3,16 @@
   const { C, api, el, formatDate, todayIso, sessionLabel, readingText, csvCell, getStored, setStored, shiftIso, siteBase } = window.BC;
   const TRACK = BC.getTrack();
   const T = C.TRACKS[TRACK];
-  const KEY_NAME = "bookclub_admin_key";
+  const KEY_NAME = "bookclub_admin_key";      // backup password
+  const TOKEN_NAME = "bookclub_admin_login";  // email login
 
   const state = {
     sessions: [], votes: [], feedback: [], checkins: [], archive: [], today: todayIso(), active: "",
     loaded: false, busy: false, editId: "", editSession: "", view: "replies", qrSession: ""
   };
-  let adminKey = getStored(KEY_NAME);
+  const savedToken = getStored(TOKEN_NAME), savedKey = getStored(KEY_NAME);
+  let auth = savedToken ? { token: savedToken } : savedKey ? { key: savedKey } : null;
+  let googleReady = false;
   let inflight = null;
   const $ = id => document.getElementById(id);
 
@@ -27,6 +30,7 @@
   document.querySelectorAll(".dash-switch-link").forEach(a => a.classList.toggle("active", a.dataset.track === TRACK));
 
   $("loginForm").addEventListener("submit", onLogin);
+  $("btnUsePassword").addEventListener("click", showPassword);
   $("btnLogout").addEventListener("click", logout);
   $("filterSession").addEventListener("change", render);
   $("btnAddSession").addEventListener("click", () => openSessionModal(null));
@@ -53,32 +57,73 @@
   document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => closeModal(b.dataset.close)));
   fillSort();
 
-  if (adminKey) { closeModal("loginModal"); load(false); } else { showLogin(); }
+  if (auth) { closeModal("loginModal"); showWho(); load(false); } else { showLogin(); }
 
   setInterval(() => {
-    if (!adminKey || document.hidden || anyModalOpen() || state.view === "archive") return;
+    if (!auth || document.hidden || anyModalOpen() || state.view === "archive") return;
     load(true);
   }, C.REFRESH_MS);
 
   // ---------- login ----------
   function showLogin(message) {
     $("loginModal").style.display = "flex";
+    $("navEmail").textContent = "";
     showError("loginError", message || "");
+    setupGoogle();
+  }
+
+  function showPassword() {
+    $("passwordBox").hidden = false;
+    $("btnUsePassword").hidden = true;
     $("adminKey").focus();
+  }
+
+  // The Google button. If email login is not set up or cannot load, the password box opens instead.
+  async function setupGoogle() {
+    if (googleReady) return;
+    googleReady = true;
+    try {
+      const { googleClientId } = await api("loginInfo");
+      if (!googleClientId) throw new Error("Email login is not set up yet.");
+      await new Promise((resolve, reject) => {
+        const sc = document.createElement("script");
+        sc.src = "https://accounts.google.com/gsi/client";
+        sc.onload = resolve;
+        sc.onerror = () => reject(new Error("Could not load Google sign-in."));
+        document.head.appendChild(sc);
+      });
+      window.google.accounts.id.initialize({ client_id: googleClientId, callback: r => onGoogle(r.credential), ux_mode: "popup" });
+      $("googleBox").textContent = "";
+      window.google.accounts.id.renderButton($("googleBox"), { type: "standard", theme: "outline", size: "large", text: "signin_with", width: 300 });
+    } catch (err) {
+      googleReady = false;
+      $("googleBox").textContent = (err.code === "error" ? "Email login is not set up yet." : err.message) + " Use the password for now.";
+      showPassword();
+    }
+  }
+
+  async function onGoogle(credential) {
+    showError("loginError", "");
+    $("loginNote").textContent = "Checking your email...";
+    try {
+      const r = await api("googleLogin", { credential, remember: $("rememberKey").checked });
+      finishLogin({ token: r.token });
+    } catch (err) {
+      showError("loginError", err.message);
+    } finally {
+      $("loginNote").textContent = "Log in with your CamTech school email. Only admins of the Book Club can open this page.";
+    }
   }
 
   async function onLogin(e) {
     e.preventDefault();
     const key = $("adminKey").value;
-    if (!key) return;
+    if (!key || $("passwordBox").hidden) return;
     $("btnLogin").disabled = true;
     try {
       await api("login", { key });
-      adminKey = key;
-      setStored(KEY_NAME, key, $("rememberKey").checked);
       $("adminKey").value = "";
-      closeModal("loginModal");
-      load(false);
+      finishLogin({ key });
     } catch (err) {
       showError("loginError", err.message);
     } finally {
@@ -86,21 +131,41 @@
     }
   }
 
-  function logout() {
-    adminKey = "";
+  function finishLogin(login) {
+    auth = login;
+    const remember = $("rememberKey").checked;
     setStored(KEY_NAME, "");
+    setStored(TOKEN_NAME, "");
+    if (login.token) setStored(TOKEN_NAME, login.token, remember); else setStored(KEY_NAME, login.key, remember);
+    closeModal("loginModal");
+    showWho();
+    load(false);
+  }
+
+  function forgetLogin() {
+    auth = null;
+    setStored(KEY_NAME, "");
+    setStored(TOKEN_NAME, "");
+  }
+
+  function showWho() {
+    $("navEmail").textContent = auth && auth.token ? auth.token.split("|")[0] : "";
+  }
+
+  function logout() {
+    forgetLogin();
     Object.assign(state, { votes: [], feedback: [], checkins: [], sessions: [], archive: [] });
     render();
     showLogin();
   }
 
   async function adminApi(action, data) {
+    const used = auth;
     try {
-      return await api(action, Object.assign({ key: adminKey, track: TRACK }, data || {}));
+      return await api(action, Object.assign({ track: TRACK }, data || {}, used));
     } catch (err) {
-      if (err.code === "unauthorized" || err.code === "locked") {
-        adminKey = "";
-        setStored(KEY_NAME, "");
+      if ((err.code === "unauthorized" || err.code === "locked") && used === auth) {
+        forgetLogin();
         ["editModal", "sessionModal", "qrModal", "reportModal"].forEach(closeModal);
         showLogin(err.message);
       }

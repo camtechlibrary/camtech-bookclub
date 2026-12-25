@@ -417,3 +417,8 @@ tr:last-child td { border-bottom: none; }
 @media (max-width: 900px) { .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .view-tools input { width: 140px; } }
 
 [hidden] { display: none !important; }
+
+.google-box { min-height: 44px; margin: 14px 0; display: flex; justify-content: center; align-items: center; font-size: 12px; color: var(--text-muted); text-align: center; }
+#passwordBox { margin-top: 14px; }
+.nav-email { font-size: 12px; text-transform: none; letter-spacing: 0; opacity: 0.85; }
+@media (max-width: 700px) { .nav-email { display: none; } }

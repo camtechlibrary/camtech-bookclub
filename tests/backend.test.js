@@ -26,7 +26,7 @@ env.ctx.setup();
 const S = n => "Student - Session " + n;
 
 t("health and empty public read", () => {
-  assert.strictEqual(get({ action: "health" }).version, 4);
+  assert.strictEqual(get({ action: "health" }).version, 5);
   const r = get({ track: "student" });
   assert.deepStrictEqual(r.sessions, []); assert.strictEqual(r.today, today);
 });
@@ -254,6 +254,39 @@ t("syncPortal: sends attendance to the e-book portal, organisers only", () => {
   const f = e.env.fetches[0], p = JSON.parse(f.opts.payload);
   assert.strictEqual(f.url, "https://camtech-ebook-portal.vercel.app/api/portal");
   assert.strictEqual(p.action, "bcPush"); assert.strictEqual(p.checkins[0].email, "sok.dara@camtech.edu.kh"); assert.ok(p.sessions[0].createdAt);
+});
+
+t("email login: only the four admins, checked by Google and on every request", () => {
+  const props = { GOOGLE_CLIENT_ID: "cid" };
+  const e = setupEnv(props); e.env.ctx.setup();
+  let g = {};
+  e.env.ctx.fakeFetch = url => url.includes("tokeninfo") ? { code: g.code || 200, body: Object.assign({ aud: "cid", iss: "https://accounts.google.com", exp: String(Date.now() / 1000 + 600), email_verified: "true" }, g) } : null;
+  const login = (x, extra) => { g = x; return e.post(Object.assign({ action: "googleLogin", credential: "a.b.c" }, extra)); };
+  const list = token => e.post({ action: "list", track: "student", token });
+  assert.strictEqual(e.post({ action: "loginInfo" }).googleClientId, "cid");
+  for (const u of ["camtech.library", "SP6026010074", "sopheaneary.neuy", "ac6026010022"]) {
+    const r = login({ email: u + "@camtech.edu.kh" });
+    assert.ok(r.ok, r.error); assert.strictEqual(list(r.token).ok, true);
+  }
+  assert.strictEqual(login({ email: "someone@camtech.edu.kh" }).code, "not_admin");
+  const A = "sp6026010074@camtech.edu.kh";
+  assert.strictEqual(login({ email: A, aud: "other" }).ok, false, "token for another app");
+  assert.strictEqual(login({ email: A, iss: "evil" }).ok, false);
+  assert.strictEqual(login({ email: A, exp: "1" }).ok, false);
+  assert.strictEqual(login({ email: A, email_verified: "false" }).ok, false);
+  assert.strictEqual(login({ email: A, code: 400 }).ok, false);
+  assert.strictEqual(login({ email: A }, { credential: "junk" }).ok, false);
+  const good = login({ email: A }).token, [m, x, sig] = good.split("|");
+  assert.strictEqual(list("ac6026010022@camtech.edu.kh|" + x + "|" + sig).code, "unauthorized", "changed email");
+  assert.strictEqual(list(m + "|" + (Number(x) + 1) + "|" + sig).code, "unauthorized", "changed end time");
+  assert.strictEqual(list(m + "|1|" + e.env.ctx.loginSignature_(m, 1)).code, "unauthorized", "ended login");
+  assert.strictEqual(list("x").code, "unauthorized");
+  assert.ok(Number(login({ email: A }, { remember: true }).token.split("|")[1]) - Date.now() > 29 * 86400000);
+  for (let i = 0; i < 31; i++) e.post({ action: "login", key: "bad" });
+  assert.strictEqual(list(good).ok, true, "wrong passwords by others do not lock out email logins");
+  e.env.props.ADMIN_EMAILS = "camtech.library@camtech.edu.kh";
+  assert.strictEqual(list(good).code, "unauthorized", "removed admin is out at once");
+  assert.strictEqual(setupEnv().post({ action: "googleLogin", credential: "a.b.c" }).ok, false, "not set up");
 });
 
 console.log(`\n${passed} backend tests passed`);
