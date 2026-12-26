@@ -26,7 +26,7 @@ env.ctx.setup();
 const S = n => "Student - Session " + n;
 
 t("health and empty public read", () => {
-  assert.strictEqual(get({ action: "health" }).version, 5);
+  assert.strictEqual(get({ action: "health" }).version, 6);
   const r = get({ track: "student" });
   assert.deepStrictEqual(r.sessions, []); assert.strictEqual(r.today, today);
 });
@@ -287,6 +287,22 @@ t("email login: only the four admins, checked by Google and on every request", (
   e.env.props.ADMIN_EMAILS = "camtech.library@camtech.edu.kh";
   assert.strictEqual(list(good).code, "unauthorized", "removed admin is out at once");
   assert.strictEqual(setupEnv().post({ action: "googleLogin", credential: "a.b.c" }).ok, false, "not set up");
+});
+
+t("sending points does not hold the lock, and carries the time of the list", () => {
+  const e = setupEnv(); e.env.ctx.setup();
+  e.admin("saveSession", { title: "B", author: "A", date: today });
+  let held = 0, during = null;
+  e.env.ctx.LockService.getScriptLock = () => ({ tryLock: () => { held++; return true; }, releaseLock: () => { held--; } });
+  e.env.ctx.fakeFetch = () => { during = held; return { code: 200, body: { ok: true, points: 20, matched: 0, removed: 0, status: {} } }; };
+  assert.strictEqual(e.admin("syncPortal").ok, true); assert.strictEqual(during, 0); assert.strictEqual(held, 0);
+  assert.ok(Math.abs(JSON.parse(e.env.fetches.pop().opts.payload).at - Date.now()) < 5000);
+});
+
+t("a flood of replies is stopped", () => {
+  const e = setupEnv(); e.env.ctx.setup(); e.admin("saveSession", { title: "B", author: "A", date: today });
+  let last; for (let i = 0; i < 130; i++) last = e.vote({ session: S(1), user: "Bot", status: "I'll Attend" });
+  assert.match(last.error, /Too many replies/); assert.strictEqual(e.admin("list").ok, true);
 });
 
 console.log(`\n${passed} backend tests passed`);

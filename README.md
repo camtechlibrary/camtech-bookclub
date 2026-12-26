@@ -1,4 +1,4 @@
-# CamTech Book Club: Attendance System v5
+# CamTech Book Club: Attendance System v6
 
 The website (on Vercel) plus a Google Apps Script backend that saves everything to one Google Sheet.
 
@@ -81,7 +81,7 @@ Then deploy and connect the website:
 clasp deploy -d "bookclub"
 clasp deployments            # copy the AKfycb... ID of the new deployment
 DEPLOY_ID="AKfycb...";  NEW_URL="https://script.google.com/macros/s/$DEPLOY_ID/exec"
-curl -sL "$NEW_URL?action=health"; echo      # {"ok":true,"version":5}
+curl -sL "$NEW_URL?action=health"; echo      # {"ok":true,"version":6}
 
 cd ~/Downloads/camtech-bookclub
 sed -i -E "s#SCRIPT_URL: \"[^\"]*\"#SCRIPT_URL: \"$NEW_URL\"#" config.js

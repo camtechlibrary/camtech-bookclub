@@ -39,6 +39,8 @@
   $("btnDeleteSession").addEventListener("click", deleteSession);
   $("btnSaveEdit").addEventListener("click", saveEdit);
   $("btnRefresh").addEventListener("click", () => load(false));
+  $("btnAddPerson").addEventListener("click", openPerson);
+  $("personForm").addEventListener("submit", savePerson);
   $("btnCsv").addEventListener("click", exportCsv);
   $("btnReport").addEventListener("click", openReport);
   $("btnReportSessions").addEventListener("click", () => exportReport("sessions"));
@@ -166,7 +168,7 @@
     } catch (err) {
       if ((err.code === "unauthorized" || err.code === "locked") && used === auth) {
         forgetLogin();
-        ["editModal", "sessionModal", "qrModal", "reportModal"].forEach(closeModal);
+        ["editModal", "sessionModal", "qrModal", "reportModal", "personModal"].forEach(closeModal);
         showLogin(err.message);
       }
       throw err;
@@ -224,7 +226,7 @@
     select.replaceChildren(el("option", { value: "ALL", text: `All ${T.label} sessions` }));
     state.sessions.forEach(s => select.appendChild(el("option", {
       value: s.session,
-      text: `${sessionLabel(s.session)}${s.date ? " · " + s.date : ""}${s.session === state.active ? " (Next)" : ""}`
+      text: `${sessionLabel(s.session)}${s.date ? " · " + s.date : ""}${s.session === state.active && !(s.date && s.date < state.today) ? " (Next)" : ""}`
     })));
     const keys = state.sessions.map(s => s.session);
     select.value = prev && (prev === "ALL" || keys.includes(prev)) ? prev : (state.active || "ALL");
@@ -294,7 +296,7 @@
 
   function renderSideCard() {
     const s = selectedOrActive();
-    $("sideCardLabel").textContent = selectedKey() === "ALL" ? "Next session" : "Selected session";
+    $("sideCardLabel").textContent = selectedKey() !== "ALL" ? "Selected session" : sessionHappened(s) ? "Latest session" : "Next session";
     $("btnCheckinQr").disabled = !s;
     if (!s) {
       $("sideCardBookTitle").textContent = `No ${T.label} session yet`;
@@ -545,7 +547,7 @@
       if (!quiet) toast("Attendance is saved, but the points were not sent. " + err.message, true);
     }
     sendingPoints = false;
-    if (state.loaded && !anyModalOpen()) renderView();
+    if (state.loaded && state.view !== "archive") renderView();
     if (sendAgain) { sendAgain = false; sendPoints(); }
   }
   function portalNote(c) {
@@ -564,6 +566,34 @@
       await load(false);
       sendPoints();
     } catch (err) { toast("Not changed: " + err.message, true); }
+  }
+
+  // Someone who came but never replied (replies close after the session day)
+  function openPerson() {
+    const s = selectedOrActive();
+    if (!s) return toast("Add a session first.", true);
+    if (s.date && s.date > state.today) return toast(`${sessionLabel(s.session)} has not happened yet. Ask them to reply with the vote link.`, true);
+    state.personSession = s.session;
+    $("personNote").textContent = `${sessionLabel(s.session)}: ${s.title}${s.date ? " (" + formatDate(s.date) + ")" : ""}`;
+    $("personName").value = $("personEmail").value = "";
+    showError("personError", "");
+    openModal("personModal");
+    $("personName").focus();
+  }
+  async function savePerson(e) {
+    e.preventDefault();
+    const user = $("personName").value.trim();
+    let email = $("personEmail").value.trim().toLowerCase();
+    if (!user) return showError("personError", "Please enter the full name.");
+    if (email && !email.includes("@")) email += "@camtech.edu.kh";
+    await withButton("btnSavePerson", async () => {
+      await adminApi("setAttendance", { session: state.personSession, user, email, attended: true });
+      toast(`${user} marked as Attended.`);
+      $("personName").value = $("personEmail").value = "";
+      $("personName").focus();
+      await load(false);
+      sendPoints();
+    }, "personError");
   }
 
   function openQr() {
@@ -627,9 +657,9 @@
     $("sessChapter").value = s ? s.chapter || "" : "";
     $("sessPages").value = s ? s.pages || "" : "";
     $("sessDate").value = s && s.date ? s.date : dateForNumber(parseInt($("sessNumber").value, 10) || 1);
-    $("sessTime").value = s ? s.time || C.DEFAULT_TIME : C.DEFAULT_TIME;
-    $("sessLocation").value = s ? s.location || C.DEFAULT_LOCATION : C.DEFAULT_LOCATION;
-    $("broadcastRow").style.display = s ? "none" : "flex";
+    const like = s || state.sessions.slice().sort((a, b) => b.number - a.number)[0] || {};   // new session: same time and place as the last one
+    $("sessTime").value = like.time || C.DEFAULT_TIME;
+    $("sessLocation").value = like.location || C.DEFAULT_LOCATION;
     $("btnDeleteSession").style.display = s ? "" : "none";
     showError("sessionError", "");
     openModal("sessionModal");
@@ -681,7 +711,7 @@
     const s = sessionByKey(state.editSession);
     if (!s) return;
     const n = state.votes.filter(v => v.session === s.session).length;
-    if (!confirm(`Delete ${sessionLabel(s.session)} ("${s.title}") and its ${n} replies, check-ins and ratings?\n\nYou can restore it later from "Deleted items".`)) return;
+    if (!confirm(`Delete ${sessionLabel(s.session)} ("${s.title}") and its ${n} replies and attendance?\n\nPoints already given on the e-book portal stay. To take them back, delete the session there too (Admin > Book Club).\n\nYou can restore it later from "Deleted items".`)) return;
     await withButton("btnDeleteSession", async () => {
       await adminApi("deleteSession", { session: s.session });
       closeModal("sessionModal");
@@ -731,7 +761,7 @@
   async function deleteVote(id) {
     const v = state.votes.find(x => x.id === id);
     if (!v) return load(false);
-    if (!confirm(`Delete the reply from ${v.user} for ${sessionLabel(v.session)}?`)) return;
+    if (!confirm(`Delete the reply from ${v.user} for ${sessionLabel(v.session)}?` + (checkinFor(v) ? "\n\nThey stay marked as Attended and keep the points. To take the points back, press Absent first." : ""))) return;
     try {
       await adminApi("deleteVote", { id });
       toast(`Deleted ${v.user}'s reply. You can restore it from "Deleted items".`);
@@ -784,11 +814,11 @@
     const rows = votes.map(v => ({ ...v, checkin: checkinFor(v) }))
       .concat(keys.flatMap(walkinsFor).map(c => ({ ...c, walkin: true, status: "Walk-in", checkin: c })))
       .sort((a, b) => (sessionByKey(a.session)?.number || 0) - (sessionByKey(b.session)?.number || 0));
-    const out = [["Track", "Session", "Book", "Session date", "Participant", "ID", "Response", "Reason", "Came", "Check-in method", "Rating", "Feedback comment", "Reply comment", "Last updated"]];
+    const out = [["Track", "Session", "Book", "Session date", "Participant", "School email", "ID", "Response", "Reason", "Came", "Check-in method", "Rating", "Feedback comment", "Reply comment", "Last updated"]];
     rows.forEach(v => {
       const s = sessionByKey(v.session) || {};
       const fb = ratingFor(v);
-      out.push([T.label, sessionLabel(v.session), s.title || "", s.date || "", v.user, v.memberId || "", v.status, v.reason || "",
+      out.push([T.label, sessionLabel(v.session), s.title || "", s.date || "", v.user, v.email || "", v.memberId || "", v.status, v.reason || "",
                 v.checkin ? "Yes" : "No", v.checkin ? v.checkin.method : "", fb ? fb.rating : "", fb ? fb.comment : "", v.comment || "", v.updatedAt || v.createdAt || ""]);
     });
     download(`CamTech_${TRACK}_bookclub_${key === "ALL" ? "all" : sessionLabel(key).replace(/\s+/g, "")}_${state.today}.csv`, out);
@@ -832,8 +862,8 @@
       state.feedback = saved.feedback.filter(x => keys.includes(x.session));
       const members = memberRows().sort((a, b) => b.cameN - a.cameN || a.name.localeCompare(b.name));
       Object.assign(state, saved);
-      const out = [["Member", "ID", "Replies", "Said yes", "Came", "No-shows", "Show-up rate", "Avg rating given", "Last session"]];
-      members.forEach(m => out.push([m.name, m.memberId, m.repliedN, m.yesN, m.cameN, m.noShowN,
+      const out = [["Member", "School email", "ID", "Replies", "Said yes", "Came", "No-shows", "Show-up rate", "Avg rating given", "Last session"]];
+      members.forEach(m => out.push([m.name, m.email, m.memberId, m.repliedN, m.yesN, m.cameN, m.noShowN,
         m.rate == null ? "" : Math.round(m.rate * 100) + "%", m.avg == null ? "" : m.avg.toFixed(1), m.last]));
       download(`CamTech_${TRACK}_members_${from}_to_${to}.csv`, out);
     }
@@ -858,7 +888,7 @@
   function showError(id, msg) { const b = $(id); b.textContent = msg; b.style.display = msg ? "block" : "none"; }
   function openModal(id) { $(id).style.display = "flex"; }
   function closeModal(id) { $(id).style.display = "none"; }
-  function anyModalOpen() { return ["editModal", "sessionModal", "loginModal", "qrModal", "reportModal"].some(id => $(id).style.display === "flex"); }
+  function anyModalOpen() { return ["editModal", "sessionModal", "loginModal", "qrModal", "reportModal", "personModal"].some(id => $(id).style.display === "flex"); }
   let toastTimer;
   function toast(msg, isError) {
     const t = $("toast");

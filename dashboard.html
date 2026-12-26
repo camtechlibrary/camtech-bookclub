@@ -109,6 +109,7 @@
                 <div class="actions-footer">
                     <div class="actions-footer-buttons">
                         <button type="button" class="btn-action btn-primary" id="btnRefresh">Refresh Data</button>
+                        <button type="button" class="btn-action btn-secondary" id="btnAddPerson">➕ Add person</button>
                         <button type="button" class="btn-action btn-secondary" id="btnCsv">Download CSV</button>
                         <button type="button" class="btn-action btn-secondary" id="btnReport">📊 Semester report</button>
                         
@@ -169,6 +170,21 @@
         </div>
     </div>
 
+    <!-- ADD SOMEONE WHO CAME WITHOUT A REPLY -->
+    <div class="modal-overlay" id="personModal">
+        <form class="modal-card" id="personForm">
+            <div class="modal-title">➕ Add person who came</div>
+            <p class="login-note" id="personNote"></p>
+            <div class="modal-field"><label for="personName">Full name *</label><input type="text" id="personName" maxlength="80"></div>
+            <div class="modal-field"><label for="personEmail">School email (for the portal points)</label><input type="text" id="personEmail" maxlength="100" placeholder="name@camtech.edu.kh"></div>
+            <div class="modal-error" id="personError"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn-action btn-secondary" data-close="personModal">Close</button>
+                <button type="submit" class="btn-action btn-primary" id="btnSavePerson">Mark as Attended</button>
+            </div>
+        </form>
+    </div>
+
     <!-- CREATE / EDIT SESSION -->
     <div class="modal-overlay" id="sessionModal">
         <div class="modal-card">
@@ -185,7 +201,7 @@
                 <div class="modal-field"><label for="sessTime">Time</label><input type="text" id="sessTime" maxlength="60"></div>
             </div>
             <div class="modal-field"><label for="sessLocation">Location</label><input type="text" id="sessLocation" maxlength="120"></div>
-            <label class="modal-field-checkbox" id="broadcastRow"><input type="checkbox" id="sessBroadcast" checked> Send Telegram announcement</label>
+            <label class="modal-field-checkbox" id="broadcastRow" hidden><input type="checkbox" id="sessBroadcast"> Send Telegram announcement</label>
             <div class="modal-error" id="sessionError"></div>
             <div class="modal-actions">
                 <button type="button" class="btn-action btn-danger" id="btnDeleteSession">Delete session</button>

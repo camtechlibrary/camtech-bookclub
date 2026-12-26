@@ -1,6 +1,6 @@
 /**
  * CamTech Book Club - attendance backend (Google Apps Script)
- * Version 5: admins log in with their school email (Google). Attendance is sent to the e-book portal for points
+ * Version 6: admins log in with their school email (Google). Attendance is sent to the e-book portal for points
  *
  * Sheets (created automatically; new columns are added to old sheets automatically):
  *   Sessions  - one row per reading session
@@ -56,6 +56,7 @@ const SHEETS = {
 const LIMITS = { user: 80, memberId: 30, reason: 300, comment: 500, title: 200, author: 120, chapter: 80, pages: 40, time: 60, location: 120 };
 
 const MAX_FAILED_LOGINS = 30;       // per 10 minutes, across everyone
+const MAX_PUBLIC_PER_MINUTE = 120;
 const TELEGRAM_MAX_AGE_SEC = 86400;
 
 /* ------------------------------------------------------------------ */
@@ -65,7 +66,7 @@ const TELEGRAM_MAX_AGE_SEC = 86400;
 function doGet(e) {
   const p = (e && e.parameter) || {};
   return respond_(() => {
-    if (p.action === 'health') return { ok: true, version: 5 };
+    if (p.action === 'health') return { ok: true, version: 6 };
     return getPublic_({ track: p.track });
   });
 }
@@ -87,8 +88,8 @@ function route_(body) {
   switch (action) {
     // Public
     case 'getPublic':     return getPublic_(body);
-    case 'vote':          return withLock_(() => submitVote_(body));
-    case 'feedback':      return withLock_(() => submitFeedback_(body));
+    case 'vote':          limitPublic_(); return withLock_(() => submitVote_(body));
+    case 'feedback':      limitPublic_(); return withLock_(() => submitFeedback_(body));
     case 'checkIn':       return withLock_(() => selfCheckIn_(body));
     case 'loginInfo':     return { ok: true, googleClientId: prop_('GOOGLE_CLIENT_ID').trim() };
     case 'googleLogin':   return googleLogin_(body);
@@ -100,7 +101,7 @@ function route_(body) {
     case 'editVote':      requireAdmin_(body); return withLock_(() => editVote_(body));
     case 'deleteVote':    requireAdmin_(body); return withLock_(() => deleteVote_(body));
     case 'setAttendance': requireAdmin_(body); return withLock_(() => setAttendance_(body));
-    case 'syncPortal':    requireAdmin_(body); return withLock_(() => syncPortal_(body));
+    case 'syncPortal':    requireAdmin_(body); return syncPortal_(body);
     case 'clearTrack':    requireAdmin_(body); return withLock_(() => clearTrack_(body));
     case 'listArchive':   requireAdmin_(body); return listArchive_(body);
     case 'restoreBatch':  requireAdmin_(body); return withLock_(() => restoreBatch_(body));
@@ -111,6 +112,14 @@ function route_(body) {
 /* ------------------------------------------------------------------ */
 /* Public                                                              */
 /* ------------------------------------------------------------------ */
+
+/** Stops a flood of fake replies: at most MAX_PUBLIC_PER_MINUTE from everyone together. */
+function limitPublic_() {
+  const cache = CacheService.getScriptCache(), key = 'public:' + Math.floor(Date.now() / 60000);
+  const n = Number(cache.get(key) || 0);
+  if (n >= MAX_PUBLIC_PER_MINUTE) throw new UserError_('Too many replies right now. Please try again in a minute.');
+  cache.put(key, String(n + 1), 120);
+}
 
 function getPublic_(body) {
   const track = requireTrack_(body.track);
@@ -374,14 +383,15 @@ function samePerson_(a, b) {
 
 /** Sends who attended to the e-book portal, which gives (or takes back) the Book Club points. */
 function syncPortal_(body) {
-  const data = listTrack_(body);
+  // The list is read under the lock; sending is outside it, so replies are never kept waiting for the portal.
+  const snap = withLock_(() => ({ at: Date.now(), data: listTrack_(body) })), data = snap.data;
   const base = (prop_('PORTAL_URL') || PORTAL_DEFAULT).replace(/\/+$/, '');
   let code = 0, out = null;
   try {
     const res = UrlFetchApp.fetch(base + '/api/portal', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       payload: JSON.stringify({
-        action: 'bcPush', key: prop_('ADMIN_KEY'), track: data.track,
+        action: 'bcPush', key: prop_('ADMIN_KEY'), track: data.track, at: snap.at,
         sessions: data.sessions.map(s => ({ session: s.session, title: s.title, date: s.date, createdAt: s.createdAt })),
         checkins: data.checkins.map(c => ({ id: c.id, session: c.session, user: c.user, memberId: c.memberId, email: c.email }))
       })
