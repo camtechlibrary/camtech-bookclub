@@ -640,11 +640,24 @@
     while (weekdayOf(d) !== want && n++ < 7) d = shiftIso(d, forward ? 1 : -1);
     return d;
   }
+  const closedOn = iso => (C.CLOSED || []).find(x => iso >= x.from && iso <= x.to) || null;
+  function openDay(iso) {
+    let d = iso;
+    for (let n = 0; closedOn(d) && n < 60; n++) d = shiftIso(d, 7);
+    return d;
+  }
+  function showClosed() {
+    const x = closedOn($("sessDate").value);
+    $("sessDateNote").textContent = x ? `${x.name}: no classes on this day. You can still use it.` : "";
+  }
   function dateForNumber(num) {
     const dated = state.sessions.filter(x => x.date && x.number).sort((a, b) => b.number - a.number);
-    if (!dated.length) return onTrackDay(state.today);                     // first session: next meeting day from today
+    if (!dated.length) return openDay(onTrackDay(state.today));            // first session: next meeting day from today
     const last = dated[0];
-    return onTrackDay(shiftIso(last.date, 7 * (num - last.number)));
+    if (num <= last.number) return onTrackDay(shiftIso(last.date, 7 * (num - last.number)));
+    let d = last.date;
+    for (let i = last.number; i < num; i++) d = openDay(onTrackDay(shiftIso(d, 7)));   // one week later, skipping breaks and holidays
+    return d;
   }
   function openSessionModal(s) {
     state.editSession = s ? s.session : "";
@@ -661,6 +674,7 @@
     $("sessTime").value = like.time || C.DEFAULT_TIME;
     $("sessLocation").value = like.location || C.DEFAULT_LOCATION;
     $("btnDeleteSession").style.display = s ? "" : "none";
+    showClosed();
     showError("sessionError", "");
     openModal("sessionModal");
     $("sessTitle").focus();
@@ -671,10 +685,12 @@
     if (state.editSession) return;
     const n = parseInt($("sessNumber").value, 10);
     if (n > 0) $("sessDate").value = dateForNumber(n);
+    showClosed();
   });
   $("sessDate").addEventListener("change", () => {
     const v = $("sessDate").value;
     if (v && typeof T.weekday === "number" && weekdayOf(v) !== T.weekday && !state.editSession) $("sessDate").value = onTrackDay(v);
+    showClosed();
   });
 
   async function saveSession() {

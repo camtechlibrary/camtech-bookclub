@@ -8,6 +8,14 @@ window.BOOKCLUB_CONFIG = {
   DEFAULT_TIME: "3:30 PM - 5:00 PM",
   DEFAULT_LOCATION: "CamTech University, lobby",
 
+  // No sessions on these days (CamTech Academic Calendar 2026-2027). New sessions skip them. Add next year's dates here.
+  CLOSED: [
+    { name: "Term 1 break", from: "2027-01-31", to: "2027-02-14" },
+    { name: "Khmer New Year", from: "2027-04-12", to: "2027-04-18" },
+    { name: "Term 2 break", from: "2027-05-30", to: "2027-06-13" },
+    { name: "Term 3 break", from: "2027-09-05", to: "2027-09-18" }
+  ],
+
   // Dashboard
   REFRESH_MS: 30000,          // auto refresh every 30 seconds
   MIN_RESPONSES: 5,           // no "confirmed / low turnout" message until this many replies

@@ -422,3 +422,4 @@ tr:last-child td { border-bottom: none; }
 #passwordBox { margin-top: 14px; }
 .nav-email { font-size: 12px; text-transform: none; letter-spacing: 0; opacity: 0.85; }
 @media (max-width: 700px) { .nav-email { display: none; } }
+.hint-note { font-size: 11px; color: #C62828; margin-top: 4px; }
